@@ -2,9 +2,10 @@
 
 Streams from [SweetFox](https://sweetfox.st) for StreamHub. Port 5100.
 
-SweetFox has no videos of its own. It embeds third-party players by TMDB id: vidlink, vidora, vsembed, cinezo and others. Two of them are used here:
+SweetFox has no videos of its own. It embeds third-party players by TMDB id: vidlink, vidora, vsembed, cinezo and others. Three of them are used here:
 
 - **Jennifer** — cinezo's "Jennifer 4K" server (`punkflix.net`). It answers a plain JSON per TMDB id with one HLS stream, up to 4K, with every audio track and subtitles.
+- **Vidora** — `stream.hls.lol/mbox?tmdbId=&type=` (`src/vidora.ts`): plain JSON with MP4 files on the hakunaymatata CDN. Tracks: original; English sub and dub for anime; Hindi, Tamil and Telugu dubs. The player solves a proof-of-work first, but `/mbox` only checks for a browser User-Agent. The MP4s open from any IP without headers, so nothing is proxied. One stream per language and mode, at the best quality.
 - **VidSrc** — the vsembed player (`src/vidsrc.ts`). The chain:
   1. `vsembed.ru/vs_src.php` returns the inner player page.
   2. Its player page carries an `apiToken`, single-use and bound to this server's /24.
@@ -15,10 +16,11 @@ SweetFox has no videos of its own. It embeds third-party players by TMDB id: vid
 
 Not used:
 - vidlink answers non-browser clients with decoy links to hosts that do not exist.
+- VidQueen, VidGold and VidMario (SweetFox's own player under three names) sit behind a Cloudflare Turnstile captcha.
 - vidup runs its player in a bytecode VM, with signed and encrypted API calls; only a real browser gets a stream.
 - cinezo's other servers: Zendaya answers 410, Sadie is behind a Cloudflare block, Berlin adds advertising subtitles.
 
-- `POST /query` takes `{ imdb, type, season, episode }`. It maps IMDb to TMDB (TMDB `/find`, or Cinemeta's `moviedb_id`), asks both servers at once and returns their streams.
+- `POST /query` takes `{ imdb, type, season, episode }`. It maps IMDb to TMDB (TMDB `/find`, or Cinemeta's `moviedb_id`), asks all servers at once and returns their streams.
 - `GET /hls?u=` serves punkflix playlists. They only open with a browser User-Agent and cinezo's Referer. The segment links in them point straight at the CDN, which needs no headers, so video does not pass through this server.
 - `GET /sub?u=` does the same for subtitles.
 - `GET /vs?u=&s=` proxies VidSrc playlists and segments (see above).
@@ -32,6 +34,7 @@ Not used:
 | `PUNKFLIX_URL` | `https://punkflix.net` | |
 | `SWEETFOX_TIMEOUT_MS` | `6000` | Per punkflix request |
 | `SWEETFOX_VIDSRC` | on | `0` turns VidSrc off |
+| `SWEETFOX_VIDORA` | on | `0` turns Vidora off |
 | `SWEETFOX_SECRET` | random at start | Signs `/vs` links; set it so links survive a restart |
 | `VSEMBED_URL`, `VSEMBED_TIMEOUT_MS` | `https://vsembed.ru`, `6500` | |
 
