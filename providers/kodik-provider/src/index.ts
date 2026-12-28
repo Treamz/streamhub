@@ -109,7 +109,9 @@ async function searchKodik(
 ): Promise<KodikResult[]> {
   const params = new URLSearchParams();
   params.set('token', KODIK_TOKEN);
-  params.set('limit', String(opts.limit));
+  // Kodik cuts the result list to `limit` before it filters by season and episode, so a later
+  // season of a long show (each season is its own row set) falls outside a small limit.
+  params.set('limit', String(opts.season || opts.episode ? 100 : opts.limit));
   params.set('with_episodes', 'true');
   params.set('with_seasons', 'true');
   params.set('with_material_data', 'true');
@@ -213,26 +215,36 @@ async function extractStreams(
   const streams: Stream[] = [];
   const seen = new Set<string>();
 
-  for (const row of group) {
+  const rows = await Promise.all(group.map(async (row) => {
     let candidate: string | undefined;
 
     if (row.episodes && season && episode) {
-      const seasonKey = String(season);
-      const ep = row.episodes[seasonKey]?.[String(episode)];
+      const ep = row.episodes[String(season)]?.[String(episode)];
       if (typeof ep === 'string') candidate = ep;
       else if (ep?.link) candidate = ep.link;
+      // The row has an episode list without this episode: its own link would play another one.
+      if (!candidate) return null;
     }
 
     if (!candidate && row.link) candidate = row.link;
-    if (!candidate) continue;
+    if (!candidate) return null;
 
     const normalizedCandidate = normalizeHttp(candidate);
-    if (!normalizedCandidate) continue;
+    if (!normalizedCandidate) return null;
 
-    const resolved = await resolveDirectLinks(normalizedCandidate, request);
-    const voice = row.translation?.title?.trim();
+    try {
+      return { row, resolved: await resolveDirectLinks(normalizedCandidate, request) };
+    } catch (err) {
+      request.log.warn({ err: (err as Error).message, voice: row.translation?.title }, 'kodik resolve failed');
+      return null;
+    }
+  }));
 
-    for (const direct of resolved) {
+  for (const entry of rows) {
+    if (!entry) continue;
+    const voice = entry.row.translation?.title?.trim();
+
+    for (const direct of entry.resolved) {
       const streamUrl = normalizeHttp(direct.url);
       if (!streamUrl || seen.has(streamUrl)) continue;
       seen.add(streamUrl);
