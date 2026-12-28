@@ -6,7 +6,7 @@ SweetFox has no videos of its own. It embeds third-party players by TMDB id: vid
 
 - **Jennifer** — cinezo's "Jennifer 4K" server (`punkflix.net`). It answers a plain JSON per TMDB id with one HLS stream, up to 4K, with every audio track and subtitles.
 - **Vidora** — `stream.hls.lol/mbox?tmdbId=&type=` (`src/vidora.ts`): plain JSON with MP4 files on the hakunaymatata CDN. Tracks: original; English sub and dub for anime; Hindi, Tamil and Telugu dubs. The player solves a proof-of-work first, but `/mbox` only checks for a browser User-Agent. The MP4s open from any IP without headers, so nothing is proxied. One stream per language and mode, at the best quality.
-- **VidRift** — `embed.vidrift.net/embed/…` (`src/vidrift.ts`). The page, fetched with browser navigation headers, carries `embedMeta.bigbangUrl`, a ready HLS master with its audio tracks and subtitles. The master and its fMP4 segments (named `.jpg`) open from any IP without headers, so nothing is proxied.
+- **VidRift** — `embed.vidrift.net/embed/…` (`src/vidrift.ts`). The page, fetched with browser navigation headers, carries `embedMeta.bigbangUrl`, a ready HLS master with its audio tracks and subtitles. The master and its fMP4 segments (named `.jpg`) open from any IP without headers, so nothing is proxied. Cloudflare in front of the page refuses Node's TLS fingerprint, so the page is fetched with `curl` (the image installs it).
 - **VidSrc** — the vsembed player (`src/vidsrc.ts`). The chain:
   1. `vsembed.ru/vs_src.php` returns the inner player page.
   2. Its player page carries an `apiToken`, single-use and bound to this server's /24.

@@ -3,7 +3,12 @@
  * with `bigbangUrl`, a ready HLS master. The page only opens with browser navigation headers.
  * The master, its playlists and segments open from any IP without headers (segments are fMP4
  * with a .jpg name), so the link is handed out as is.
+ *
+ * Cloudflare in front of the page refuses Node's fetch by its TLS fingerprint (403) and lets
+ * curl through, so the page is fetched with curl (execFile, no shell).
  */
+
+import { execFile } from 'node:child_process';
 
 const USER_AGENT =
   process.env.SWEETFOX_USER_AGENT ??
@@ -30,10 +35,10 @@ export interface VidriftStream {
 export async function resolveVidrift(tmdb: number, season?: number, episode?: number): Promise<VidriftStream | null> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const path = season != null && episode != null ? `tv/${tmdb}/${season}/${episode}` : `movie/${tmdb}`;
-  const page = await fetch(`${BASE}/embed/${path}?brandColor=ffffff&hide=next,episodes`, { headers: PAGE_HEADERS, signal });
+  const page = await curlGet(`${BASE}/embed/${path}?brandColor=ffffff&hide=next,episodes`, PAGE_HEADERS);
   if (page.status === 404) return null;
-  if (!page.ok) throw new Error('vidrift page status ' + page.status);
-  const html = await page.text();
+  if (page.status !== 200) throw new Error('vidrift page status ' + page.status);
+  const html = page.body;
   const m = html.match(/var embedMeta = (\{.*?\});/);
   if (!m) throw new Error('vidrift page changed: no embedMeta');
   const meta = JSON.parse(m[1]) as { bigbangUrl?: string; unreleased?: unknown };
@@ -50,4 +55,19 @@ export async function resolveVidrift(tmdb: number, season?: number, episode?: nu
   }
   const audio = [...text.matchAll(/#EXT-X-MEDIA:TYPE=AUDIO[^\n]*?NAME="([^"]+)"/g)].map((a) => a[1]);
   return { url, resolution: best ? `${best[0]}x${best[1]}` : undefined, audio: [...new Set(audio)] };
+}
+
+/** GET through the curl binary; the status comes on the last line after a marker. */
+function curlGet(url: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
+  const args = ['-s', '--compressed', '--max-time', String(Math.ceil(TIMEOUT_MS / 1000)), '-w', '\n__STATUS__%{http_code}'];
+  for (const [k, v] of Object.entries(headers)) args.push('-H', `${k}: ${v}`);
+  args.push(url);
+  return new Promise((resolve, reject) => {
+    execFile('curl', args, { maxBuffer: 8 * 1024 * 1024, timeout: TIMEOUT_MS + 1000 }, (err, stdout) => {
+      if (err && !stdout) return reject(new Error('curl failed: ' + err.message));
+      const i = stdout.lastIndexOf('\n__STATUS__');
+      if (i < 0) return reject(new Error('curl gave no status'));
+      resolve({ status: Number(stdout.slice(i + 11)), body: stdout.slice(0, i) });
+    });
+  });
 }
