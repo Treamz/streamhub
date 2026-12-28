@@ -10,5 +10,5 @@ DIR=/opt/streamhub
 ssh -o BatchMode=yes "$STREAMHUB_VPS" "mkdir -p $DIR && test -f $DIR/.env"
 git archive --format=tar HEAD | ssh -o BatchMode=yes "$STREAMHUB_VPS" \
   "cd $DIR && find . -mindepth 1 -maxdepth 1 ! -name .env -exec rm -rf {} + && tar xf - && echo $(git rev-parse --short HEAD) > REVISION"
-ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && docker compose -f deploy/docker-compose.vps.yml --env-file .env up -d --build --remove-orphans && docker compose -f deploy/docker-compose.vps.yml ps"
+ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && docker compose -f deploy/docker-compose.vps.yml --env-file .env up -d --build --remove-orphans && docker compose -f deploy/docker-compose.vps.yml --env-file .env ps"
 echo "Deployed $(git rev-parse --short HEAD) to $DIR"
