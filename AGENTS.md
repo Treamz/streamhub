@@ -4,6 +4,7 @@ You are an autonomous coding agent working on **StreamHub**.
 
 ## Current Components (Variant B)
 - `core/` — API gateway (Fastify, TS). Exposes canonical `POST /query`, fans out to providers (env `PROVIDERS`, comma-separated). Health: `GET /health`. Per-provider timeout 8s.
+  - Straight-through episode numbers: a series request for S1E{n} past the end of Cinemeta's season 1 is turned into the season and episode it falls on (S1E60 → S3E12 for The Apothecary Diaries), from Cinemeta's episode counts (cached 12 h, env `CINEMETA_URL`). Providers always get Cinemeta's numbering.
   - Swagger/OpenAPI available at `/docs` (also `/docs/json`).
 - Providers (source modules, no public endpoints):
   - `providers/sample-provider/` — mock data for Matrix/John Wick, `POST /query`, health `/health`.
@@ -12,6 +13,8 @@ You are an autonomous coding agent working on **StreamHub**.
   - `providers/uaflix-provider/` — scraper for uafix/uaflix (default `https://uafix.net`). Env: `UAFLIX_BASE_URL`, `UAFLIX_USER_AGENT`. Parses search, iframes (Ashdi/m3u8), supports season/episode when JSON is present. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
   - `providers/uaserial-provider/` — scraper for UASerial (default `https://uaserial.tv`). Env: `UASERIAL_BASE_URL`, `UASERIAL_USER_AGENT`. Uses search-ajax, parses detail + iframe PlayerJS/hdvb configs; supports season/episode and multiple voices. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
   - `providers/kodik-provider/` — fetches from Kodik API (`KODIK_TOKEN`, optional `KODIK_API_URL`). Supports imdb/kinopoisk/title search, with episodes/seasons when provided.
+  - `providers/miruro-provider/` — Miruro (anime in English, sub and dub). Port 4700. HLS and subtitles go through its `/proxy` and `/subtitles`; `MIRURO_PUBLIC_URL` is their public base (VPS: `https://STREMIO_HOST/miruro`).
+  - `providers/sweetfox-provider/` — SweetFox (sweetfox.st) through cinezo's punkflix server: IMDb → TMDB, one HLS stream up to 4K with all audio tracks and subtitles. Port 5100. Only playlists and subtitles go through its `/hls` and `/sub` (they need cinezo's Referer); segments come from the CDN. `SWEETFOX_PUBLIC_URL` (VPS: `https://STREMIO_HOST/sweetfox`), `TMDB_API_KEY`.
   - `providers/lampa-ua-provider/` — runs the lampa-ua engine (vendored `online.js` + `stremio/server.js`, refreshed with `npm run sync`) for AnimeON and eight UA DLE sites. Streams by IMDb or by `animeon:`/`kitsu:` id; serves the AnimeON catalogs and cards (`/catalogs`, `/catalog`, `/meta`). Streams are `{LAMPA_UA_PUBLIC_URL}/play/{token}` links (default the public lampa-ua addon). Env: `UA_PROXY_URL` (UA exit for geo-locked sites), `TMDB_API_KEY`, `LAMPA_UA_SOURCES`. Port 4900. Do not edit `vendor/`; fix lampa-ua and sync.
 - Adapters (client-facing, transform only):
   - `adapters/stremio-adapter/` — Stremio addon proxying core. Endpoints: `/manifest.json` (catalogs and id prefixes come from Core `GET /catalogs`, cached 10 min), `/catalog/:type/:id[/:extra].json` (provider catalogs via Core `/catalog`; `streamhub-any` = search through `/query`), `/meta/:type/:id.json` (Core `/meta`), `/stream/:type/:id.json` (`tt…[:s:e]` via `imdb`, any other id via `id`). Health `/health`. Env: `CORE_URL` (default `http://core:8080`), `STREMIO_ID`, `STREMIO_NAME`, `PORT`.
@@ -19,7 +22,7 @@ You are an autonomous coding agent working on **StreamHub**.
     - Helper endpoint `/stremio/configure` builds a `stremio://` install link with supplied `debridProvider`/`debridToken` query params.
   - `adapters/lampa-adapter/` — serves Lampa plugins (`/plugin.js`, `/online_mod.js`) и `/streams` (imdb + optional season/episode) proxying to core; health `/health`. Подробнее в `lampa-adapter.md`.
     - `online_mod.js` сейчас упрощён: кнопка «Онлайн», поддержка фильмов/сериалов (сезоны/серии), mock-стримы; без балансеров/RCH.
-- Docker: `docker-compose.yml` runs core + providers + stremio adapter. Ports exposed: core 8080, sample-provider 4000, rezka-provider 4100, kodik-provider 4400, miruro-provider 4700, lampa-ua-provider 4900, stremio-adapter 7010 (container 7000), lampa-adapter 7011. The old eneyida/uaflix/uaserial providers keep their code but are not in compose or `PROVIDERS`.
+- Docker: `docker-compose.yml` runs core + providers + stremio adapter. Ports exposed: core 8080, sample-provider 4000, rezka-provider 4100, kodik-provider 4400, miruro-provider 4700, lampa-ua-provider 4900, sweetfox-provider 5100, stremio-adapter 7010 (container 7000), lampa-adapter 7011. The old eneyida/uaflix/uaserial providers keep their code but are not in compose or `PROVIDERS`.
   - `docker-compose.prod.yml` adds Traefik with HTTPS + host routing (env: `CORE_HOST`, `STREMIO_HOST`, `LAMPA_HOST`, `ACME_EMAIL`).
   - `docker-compose.dev.yml` runs all services with bind mounts and `nodemon` (`npm run dev`), avoiding image rebuilds during development.
 
@@ -28,7 +31,7 @@ You are an autonomous coding agent working on **StreamHub**.
 - Public domain `streamhub.treamz.me` = Cloudflare Worker `deploy/worker/` (secrets `STREMIO_URL`, `LAMPA_URL`): `/plugin.js`, `/online_mod.js`, `/streams` → Lampa adapter, the rest → Stremio adapter.
 
 ## Dev notes
-- Dev scripts use `nodemon` to watch `src/` (and `static/` for Lampa). Start dev stack: `docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider kodik-provider miruro-provider lampa-ua-provider`.
+- Dev scripts use `nodemon` to watch `src/` (and `static/` for Lampa). Start dev stack: `docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider kodik-provider miruro-provider lampa-ua-provider sweetfox-provider`.
 - Rezka provider accepts `href` or `query`, scrapes detail page to extract streams/subtitles from player config (mirror env-driven).
 - Eneyida provider accepts `href` or `query`, scrapes detail page and extracts streams from file/source/data-file patterns.
 - Uaflix provider parses search + iframe players (Ashdi/m3u8).
@@ -113,6 +116,6 @@ Provider side (each optional; `{base}` = the provider's `/query` URL without `/q
 
 Item may carry, besides the fields above, `background`, `overview`, `genres`, `releaseInfo`, `runtime`, `website`.
 
-Capabilities may also carry `"provider": { "id", "name" }` and `"sources": [{ "id", "name", "description"?, "anime"? }]` — the switchable sources (lampa-ua: its nine sites; rezka and kodik: one each). `QueryRequest.sources` (array of those ids) makes Core call only the providers that declared one of them, each with its own subset; providers that declare no sources are left out once `sources` is set.
+Capabilities may also carry `"provider": { "id", "name" }` and `"sources": [{ "id", "name", "description"?, "anime"? }]` — the switchable sources (lampa-ua: its nine sites; rezka, kodik, miruro and sweetfox: one each). `QueryRequest.sources` (array of those ids) makes Core call only the providers that declared one of them, each with its own subset; providers that declare no sources are left out once `sources` is set.
 
 Core side: `GET /catalogs` (all catalogs, each with its `provider`, plus `providers[]` with their sources and `metaIdPrefixes`/`streamIdPrefixes`; registry cached 10 min), `POST /catalog` (routed to the provider that declared the catalog), `POST /meta` (routed by id prefix).
