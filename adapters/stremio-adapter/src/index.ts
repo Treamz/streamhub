@@ -291,14 +291,22 @@ route('/stream/:type/:id.json', async (request, _reply, config) => {
   return {
     streams: processed.map((stream) => ({
       name: stream.source ?? 'StreamHub',
-      title: stream.title,
       url: stream.url,
-      description: stream.quality,
+      // Stremio shows `description` in place of `title`, so the voice and the quality share it.
+      description: describe(stream),
       subtitles: stream.subtitles,
       behaviorHints: stream.behaviorHints,
     })),
   };
 });
+
+function describe(stream: CanonicalStream): string | undefined {
+  const title = (stream.title ?? '').trim();
+  const quality = (stream.quality ?? '').trim();
+  if (!title) return quality || undefined;
+  if (!quality || title.toLowerCase().includes(quality.toLowerCase())) return title;
+  return `${title}\n${quality}`;
+}
 
 /** The user's quality filter and order; the order otherwise stays as Core returned it. */
 function arrange(streams: CanonicalStream[], config: AddonConfig): CanonicalStream[] {
