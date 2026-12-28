@@ -24,7 +24,7 @@ if [ "${ALL:-0}" != 1 ] && [ -n "$prev" ] && git cat-file -e "$prev^{commit}" 2>
     case "$f" in
       core/*) services="$services core";;
       providers/*/*|adapters/*/*) services="$services $(echo "$f" | cut -d/ -f2)";;
-      deploy/deploy.sh|deploy/worker/*|*.md|docker-compose.yml|docker-compose.dev.yml|docker-compose.prod.yml) ;;
+      deploy/deploy.sh|deploy/worker/*|*.md|package.json|package-lock.json|docker-compose.yml|docker-compose.dev.yml|docker-compose.prod.yml) ;;
       *) all=1;;
     esac
   done

@@ -1,0 +1,100 @@
+export const LANGS = ['en', 'uk', 'ru'] as const;
+export type Lang = (typeof LANGS)[number];
+export const LANG_SHORT: Record<Lang, string> = { en: 'EN', uk: 'UA', ru: 'RU' };
+
+type Keys =
+  | 'title' | 'tagline' | 'animeTag' | 'all' | 'none' | 'on'
+  | 'sourcesH' | 'sourcesHint' | 'sourcesNone' | 'sourcesWarn'
+  | 'catalogsH' | 'catalogsHint' | 'movies' | 'series' | 'searchTag'
+  | 'qualityH' | 'qualityHint' | 'q480' | 'qUnknown'
+  | 'sortH' | 'sortHint' | 'sortSource' | 'sortQuality'
+  | 'linkH' | 'linkHint' | 'install' | 'copy' | 'copied' | 'copyPrompt' | 'web' | 'language' | 'actions';
+
+export const TEXT: Record<Lang, Record<Keys, string>> = {
+  en: {
+    title: 'settings', tagline: 'Films, series and anime from many sources in one addon.', animeTag: 'anime', all: 'All', none: 'None', on: 'on',
+    sourcesH: 'Sources', sourcesHint: 'Where to look for streams. Sources that are off are not asked.',
+    sourcesNone: 'Sources are not available right now.', sourcesWarn: 'Turn on at least one source.',
+    catalogsH: 'Catalogs', catalogsHint: 'Rows on the Stremio board and in search.', movies: 'Movies', series: 'Series', searchTag: 'search',
+    qualityH: 'Quality', qualityHint: 'Streams of the qualities you untick are hidden.', q480: '480p and lower', qUnknown: 'Unmarked',
+    sortH: 'Sorting', sortHint: 'The order of streams under a title.', sortSource: 'By source', sortQuality: 'By quality',
+    linkH: 'Link', linkHint: 'The manifest address with these settings.',
+    install: 'Install', copy: 'Copy', copied: 'Copied', copyPrompt: 'Copy the address', web: 'Stremio Web', language: 'Language', actions: 'Other ways to install',
+  },
+  uk: {
+    title: 'налаштування', tagline: 'Фільми, серіали й аніме з багатьох джерел в одному аддоні.', animeTag: 'аніме', all: 'Усі', none: 'Жодного', on: 'увімк.',
+    sourcesH: 'Джерела', sourcesHint: 'Звідки шукати потоки. Вимкнені джерела не опитуються.',
+    sourcesNone: 'Джерела зараз недоступні.', sourcesWarn: 'Увімкніть хоча б одне джерело.',
+    catalogsH: 'Каталоги', catalogsHint: 'Рядки на головній і в пошуку Stremio.', movies: 'Фільми', series: 'Серіали', searchTag: 'пошук',
+    qualityH: 'Якість', qualityHint: 'Потоки якостей без позначки приховуються.', q480: '480p і нижче', qUnknown: 'Без позначки',
+    sortH: 'Сортування', sortHint: 'Порядок потоків під назвою.', sortSource: 'За джерелом', sortQuality: 'За якістю',
+    linkH: 'Посилання', linkHint: 'Адреса маніфесту з цими налаштуваннями.',
+    install: 'Встановити', copy: 'Копіювати', copied: 'Скопійовано', copyPrompt: 'Скопіюйте адресу', web: 'Stremio Web', language: 'Мова', actions: 'Інші способи встановлення',
+  },
+  ru: {
+    title: 'настройки', tagline: 'Фильмы, сериалы и аниме из многих источников в одном аддоне.', animeTag: 'аниме', all: 'Все', none: 'Ни одного', on: 'вкл.',
+    sourcesH: 'Источники', sourcesHint: 'Где искать потоки. Выключенные источники не опрашиваются.',
+    sourcesNone: 'Источники сейчас недоступны.', sourcesWarn: 'Включите хотя бы один источник.',
+    catalogsH: 'Каталоги', catalogsHint: 'Ряды на главной и в поиске Stremio.', movies: 'Фильмы', series: 'Сериалы', searchTag: 'поиск',
+    qualityH: 'Качество', qualityHint: 'Потоки качеств без галочки скрываются.', q480: '480p и ниже', qUnknown: 'Без пометки',
+    sortH: 'Сортировка', sortHint: 'Порядок потоков под названием.', sortSource: 'По источнику', sortQuality: 'По качеству',
+    linkH: 'Ссылка', linkHint: 'Адрес манифеста с этими настройками.',
+    install: 'Установить', copy: 'Копировать', copied: 'Скопировано', copyPrompt: 'Скопируйте адрес', web: 'Stremio Web', language: 'Язык', actions: 'Другие способы установки',
+  },
+};
+
+/** Source descriptions by source id; a source not listed keeps its provider's own text. */
+export const SOURCE_TEXT: Record<string, Record<Lang, string>> = {
+  animeon: { en: 'Anime in Ukrainian: search, dubs, episodes', uk: 'Аніме українською: пошук, озвучки, серії', ru: 'Аниме на украинском: поиск, озвучки, серии' },
+  uakino: { en: 'Films, series, cartoons in Ukrainian', uk: 'Фільми, серіали, мультфільми', ru: 'Фильмы, сериалы, мультфильмы на украинском' },
+  uaserials: { en: 'Series and films in Ukrainian', uk: 'Серіали й фільми', ru: 'Сериалы и фильмы на украинском' },
+  uaflix: { en: 'Films, series, anime in Ukrainian', uk: 'Фільми, серіали, аніме', ru: 'Фильмы, сериалы, аниме на украинском' },
+  eneyida: { en: 'Films and series in Ukrainian', uk: 'Фільми й серіали', ru: 'Фильмы и сериалы на украинском' },
+  uafilm: { en: 'Films and series in Ukrainian (klonua)', uk: 'Фільми й серіали (klonua)', ru: 'Фильмы и сериалы на украинском (klonua)' },
+  kinotron: { en: 'Films and series in Ukrainian', uk: 'Фільми й серіали', ru: 'Фильмы и сериалы на украинском' },
+  anitube: { en: 'Anime in Ukrainian: dubs, Ashdi/Moon players', uk: 'Аніме: озвучки, плеєри Ashdi/Moon', ru: 'Аниме на украинском: озвучки, плееры Ashdi/Moon' },
+  animeua: { en: 'Anime in Ukrainian', uk: 'Аніме', ru: 'Аниме на украинском' },
+  rezka: { en: 'Films and series, Russian dubs', uk: 'Фільми й серіали, російська озвучка', ru: 'Фильмы и сериалы, русская озвучка' },
+  kodik: { en: 'Anime, films and series, Russian dubs', uk: 'Аніме, фільми й серіали, російська озвучка', ru: 'Аниме, фильмы и сериалы, русская озвучка' },
+  miruro: { en: 'Anime in English: subtitles and dub', uk: 'Аніме англійською: субтитри та дубляж', ru: 'Аниме на английском: субтитры и дубляж' },
+  anikoto: { en: 'Anime in English: subtitles and dub', uk: 'Аніме англійською: субтитри та дубляж', ru: 'Аниме на английском: субтитры и дубляж' },
+  sweetfox: { en: 'Films and series in English, up to 4K', uk: 'Фільми та серіали англійською, до 4K', ru: 'Фильмы и сериалы на английском, до 4K' },
+  cinejoy: { en: 'Films and series in English, up to 4K', uk: 'Фільми та серіали англійською, до 4K', ru: 'Фильмы и сериалы на английском, до 4K' },
+};
+
+/** Group names on the page: lampa-ua's sites, and every provider that is one source. */
+export const PROVIDER_TEXT: Record<string, Record<Lang, string>> = {
+  'lampa-ua': { en: 'Ukrainian sites', uk: 'Українські сайти', ru: 'Украинские сайты' },
+  other: { en: 'More sources', uk: 'Інші джерела', ru: 'Другие источники' },
+};
+
+/** Catalog names by id (AnimeON names its rows in Ukrainian). */
+export const CATALOG_TEXT: Record<string, Record<Lang, string>> = {
+  'animeon-new': { en: 'AnimeON · New episodes', uk: 'AnimeON · Нові серії', ru: 'AnimeON · Новые серии' },
+  'animeon-popular': { en: 'AnimeON · Popular', uk: 'AnimeON · Популярне', ru: 'AnimeON · Популярное' },
+  'animeon-ongoing': { en: 'AnimeON · Ongoing', uk: 'AnimeON · Онгоїнги', ru: 'AnimeON · Онгоинги' },
+  'animeon-top': { en: 'AnimeON · Top rated', uk: 'AnimeON · Найкраще', ru: 'AnimeON · Лучшее' },
+  'animeon-movies': { en: 'AnimeON · Movies', uk: 'AnimeON · Фільми', ru: 'AnimeON · Фильмы' },
+  'animeon-search': { en: 'AnimeON · Series', uk: 'AnimeON · Серіали', ru: 'AnimeON · Сериалы' },
+  'animeon-search-movie': { en: 'AnimeON · Movies', uk: 'AnimeON · Фільми', ru: 'AnimeON · Фильмы' },
+};
+
+export function pickLang(): Lang {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q && (LANGS as readonly string[]).includes(q)) return q as Lang;
+  try {
+    const saved = localStorage.getItem('streamhub-lang');
+    if (saved && (LANGS as readonly string[]).includes(saved)) return saved as Lang;
+  } catch {
+    /* storage blocked */
+  }
+  return 'en';
+}
+
+export function saveLang(lang: Lang) {
+  try {
+    localStorage.setItem('streamhub-lang', lang);
+  } catch {
+    /* storage blocked */
+  }
+}

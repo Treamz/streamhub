@@ -1,0 +1,29 @@
+@import 'tailwindcss';
+@source './';
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  background: #07060d;
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Something for the clear glass to bend: soft colour fields behind the panels. Radial and
+   linear gradients only (the glass engine paints its backdrop from the DOM and does not see
+   ::before/::after, filters or conic gradients). */
+.backdrop {
+  background:
+    radial-gradient(38rem 30rem at 8% 4%, rgb(139 92 246 / 0.55), transparent 70%),
+    radial-gradient(34rem 28rem at 96% 18%, rgb(14 165 233 / 0.45), transparent 70%),
+    radial-gradient(40rem 32rem at 20% 55%, rgb(236 72 153 / 0.3), transparent 70%),
+    radial-gradient(36rem 30rem at 90% 78%, rgb(34 197 94 / 0.28), transparent 70%),
+    radial-gradient(42rem 30rem at 40% 100%, rgb(249 115 22 / 0.3), transparent 70%),
+    linear-gradient(180deg, #0b0816 0%, #07060d 100%);
+}

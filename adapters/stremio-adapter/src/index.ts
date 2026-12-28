@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import fetch from 'node-fetch';
 import { isConfigSegment, parseConfig, qualityGroup, qualityRank, type AddonConfig } from './config.js';
-import { renderConfigurePage } from './configure-page.js';
+import { pageData, readWebAsset, renderConfigurePage, type PageState } from './configure-page.js';
 
 const PORT = Number(process.env.PORT ?? 7000);
 const CORE_URL = process.env.CORE_URL ?? 'http://core:8080';
@@ -108,9 +108,9 @@ function route(path: string, handler: (request: any, reply: any, config: AddonCo
 
 route('/manifest.json', async (_request, _reply, config) => buildManifest(config));
 
-async function configurePage(_request: any, reply: any, config: AddonConfig) {
+async function configureState(config: AddonConfig): Promise<PageState> {
   const core = await loadCoreCatalogs();
-  const html = renderConfigurePage({
+  return {
     name: ADDON_NAME,
     version: manifest.version,
     logo: LOGO || undefined,
@@ -122,9 +122,23 @@ async function configurePage(_request: any, reply: any, config: AddonConfig) {
       search: (c.extra ?? []).some((e) => e.name === 'search' && e.isRequired),
     })).filter((c, i, list) => list.findIndex((x) => x.id === c.id && x.type === c.type) === i),
     config,
-  });
-  return reply.type('text/html; charset=utf-8').send(html);
+  };
 }
+
+async function configurePage(_request: any, reply: any, config: AddonConfig) {
+  const html = await renderConfigurePage(await configureState(config));
+  return reply.type('text/html; charset=utf-8').header('Cache-Control', 'no-cache').send(html);
+}
+
+// The page state as JSON, for the page under `vite dev` (npm run dev:web).
+route('/configure.json', async (_request, _reply, config) => pageData(await configureState(config)));
+
+// The settings page's built files (web/ -> dist/web), hashed names.
+fastify.get('/ui/*', async (request, reply) => {
+  const asset = await readWebAsset((request.params as { '*': string })['*']);
+  if (!asset) return reply.code(404).send({ err: 'not found' });
+  return reply.type(asset.type).header('Cache-Control', 'public, max-age=31536000, immutable').send(asset.body);
+});
 
 route('/configure', configurePage);
 fastify.get('/', async (_request, reply) => reply.redirect('/configure'));

@@ -144,13 +144,15 @@ services:
       - "5300:5300"
 
   stremio-adapter:
-    image: node:20
+    image: node:22
     working_dir: /app
     volumes:
       - ./adapters/stremio-adapter:/app
-    command: sh -c "npm install && npm run dev"
+    # The settings page is built once (web/ -> dist/web); `npm run dev:web` on the host serves it live.
+    command: sh -c "npm install && npm run build:web && npm run dev"
     environment:
       - PORT=7000
+      - WEB_DIR=/app/dist/web
       - CORE_URL=http://core:8080
       - STREMIO_ID=org.streamhub
       - STREMIO_NAME=StreamHub

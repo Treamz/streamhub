@@ -102,7 +102,7 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
   | `realdebrid` | A key, for magnet links |
 
   Example: `https://streamhub.treamz.me/sources=uakino,rezka|sort=quality/manifest.json`.
-- The settings page is `/configure`.
+- The settings page is `/configure`: a React app in `adapters/stremio-adapter/web/` built from the [Liquid Glass](https://github.com/bilalgursen/liquid-glass) components (WebGL2 glass, copied verbatim into `web/src/components/liquid-glass/`), Vite and Tailwind v4. `npm run build` builds it into `dist/web`; the adapter inlines the page state into its `index.html` and serves the files under `/ui/`. `npm run dev:web` runs it live against an adapter on `localhost:7010` (`ADAPTER_URL`), which answers `/configure.json`.
 
 **`lampa-adapter`**
 - Serves `/plugin.js`, `/online_mod.js` and `/streams?imdb=&query=&season=&episode=`. See [lampa-adapter.md](lampa-adapter.md).
