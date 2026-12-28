@@ -3,7 +3,7 @@ services:
     build: ./core
     environment:
       - PORT=8080
-      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query
+      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query
     ports:
       - "8080:8080"
     depends_on:
@@ -13,6 +13,7 @@ services:
       - miruro-provider
       - lampa-ua-provider
       - sweetfox-provider
+      - anikoto-provider
 
   sample-provider:
     build: ./providers/sample-provider
@@ -65,6 +66,14 @@ services:
       - TMDB_API_KEY=${TMDB_API_KEY:-}
     ports:
       - "5100:5100"
+
+  anikoto-provider:
+    build: ./providers/anikoto-provider
+    environment:
+      - PORT=5200
+      - ANIKOTO_PUBLIC_URL=${ANIKOTO_PUBLIC_URL:-http://localhost:5200}
+    ports:
+      - "5200:5200"
 
   stremio-adapter:
     build: ./adapters/stremio-adapter

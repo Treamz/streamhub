@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query
+      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query
       - NODE_ENV=production
-    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider]
+    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -93,6 +93,29 @@ services:
       - traefik.http.routers.streamhub-sweetfox.middlewares=streamhub-sweetfox-strip
       - traefik.http.middlewares.streamhub-sweetfox-strip.stripprefix.prefixes=/sweetfox
       - traefik.http.services.streamhub-sweetfox.loadbalancer.server.port=5100
+
+  anikoto-provider:
+    build: ../providers/anikoto-provider
+    environment:
+      - PORT=5200
+      # The megaplay CDN only answers with megaplay's Referer, so playlists, segments and
+      # subtitles go through /anikoto/hls: the video passes through this server.
+      - ANIKOTO_PUBLIC_URL=https://${STREMIO_HOST}/anikoto
+      # Signs /hls links; kept in .env so links handed out survive a redeploy.
+      - ANIKOTO_SECRET=${ANIKOTO_SECRET:-}
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-anikoto.entrypoints=websecure
+      - traefik.http.routers.streamhub-anikoto.rule=Host(`${STREMIO_HOST}`) && PathPrefix(`/anikoto/hls`)
+      - traefik.http.routers.streamhub-anikoto.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-anikoto.middlewares=streamhub-anikoto-strip
+      - traefik.http.middlewares.streamhub-anikoto-strip.stripprefix.prefixes=/anikoto
+      - traefik.http.services.streamhub-anikoto.loadbalancer.server.port=5200
 
   kodik-provider:
     build: ../providers/kodik-provider

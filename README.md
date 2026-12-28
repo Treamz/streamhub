@@ -13,7 +13,8 @@ Stremio ─┐                        ┌─ lampa-ua-provider  (AnimeON, UAKino
 Lampa  ──┘   (transform)  (fan-out)├─ rezka-provider     (HDRezka)
                                   ├─ kodik-provider     (Kodik API)
                                   ├─ miruro-provider    (Miruro, anime in English)
-                                  └─ sweetfox-provider  (SweetFox, English, up to 4K)
+                                  ├─ sweetfox-provider  (SweetFox, English, up to 4K)
+                                  └─ anikoto-provider   (Anikoto, anime in English)
 ```
 
 ## Use it
@@ -56,6 +57,7 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
 | `kodik-provider` | 4400 | Kodik | Kodik API (`KODIK_TOKEN`) |
 | `miruro-provider` | 4700 | Miruro | Anime in English. HLS goes through its `/proxy`, published on the VPS as `/miruro/proxy` (`MIRURO_PUBLIC_URL`) |
 | `sweetfox-provider` | 5100 | SweetFox | English, up to 4K. Four of its servers: Vidora (direct MP4s, English sub and dub for anime), VidRift (direct HLS), Jennifer (punkflix; only playlists and subtitles go through `/sweetfox/hls` and `/sweetfox/sub`, video comes from the CDN) and VidSrc (vsembed; playlists and video go through `/sweetfox/vs`, because its tokens are bound to the server's IP). See [its README](providers/sweetfox-provider/README.md) |
+| `anikoto-provider` | 5200 | Anikoto | Anime in English, Japanese audio with subtitles and English dub, from Anikoto's megaplay player by AniList id. IMDb and `kitsu:` ids are mapped with Fribb's anime-lists. Playlists, video and subtitles go through `/anikoto/hls` (the CDN wants megaplay's Referer). See [its README](providers/anikoto-provider/README.md) |
 | `sample-provider` | 4000 | mock | Development only |
 | `eneyida-` / `uaflix-` / `uaserial-provider` | — | — | Older scrapers. Kept in the repo but not wired: lampa-ua covers these sites |
 
