@@ -74,8 +74,11 @@ services:
     build: ../providers/sweetfox-provider
     environment:
       - PORT=5100
-      # Playlists and subtitles go through /sweetfox/hls and /sweetfox/sub; segments come straight from the CDN.
+      # punkflix playlists and subtitles go through /sweetfox/hls and /sweetfox/sub (segments come from
+      # the CDN); vidsrc playlists and segments through /sweetfox/vs (its tokens are bound to this IP).
       - SWEETFOX_PUBLIC_URL=https://${STREMIO_HOST}/sweetfox
+      # Signs /vs links; kept in .env so links handed out survive a redeploy.
+      - SWEETFOX_SECRET=${SWEETFOX_SECRET:-}
       - TMDB_API_KEY=${TMDB_API_KEY:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
@@ -85,7 +88,7 @@ services:
       - traefik.enable=true
       - traefik.docker.network=addon_torrentio-network
       - traefik.http.routers.streamhub-sweetfox.entrypoints=websecure
-      - traefik.http.routers.streamhub-sweetfox.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/sweetfox/hls`) || PathPrefix(`/sweetfox/sub`))
+      - traefik.http.routers.streamhub-sweetfox.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/sweetfox/hls`) || PathPrefix(`/sweetfox/sub`) || PathPrefix(`/sweetfox/vs`))
       - traefik.http.routers.streamhub-sweetfox.tls.certresolver=letsencrypt
       - traefik.http.routers.streamhub-sweetfox.middlewares=streamhub-sweetfox-strip
       - traefik.http.middlewares.streamhub-sweetfox-strip.stripprefix.prefixes=/sweetfox

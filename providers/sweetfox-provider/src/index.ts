@@ -1,9 +1,11 @@
 import Fastify from 'fastify';
+import { fetchUpstream, photoBytes, proxied, resolveVidsrc, rewritePlaylist as rewriteVidsrcPlaylist, signedOk } from './vidsrc.js';
 
 /**
  * SweetFox (sweetfox.st) has no videos of its own: it embeds third-party players by TMDB id.
- * Most of them hide the stream behind tokens, WASM and decoy answers; cinezo's "Jennifer 4K"
- * server (punkflix.net) answers a plain JSON per TMDB id, so this provider uses that one.
+ * Most of them hide the stream behind tokens, WASM and decoy answers. Two are used here:
+ * cinezo's "Jennifer 4K" server (punkflix.net, plain JSON per TMDB id) and vsembed (vidsrc,
+ * see vidsrc.ts).
  *
  * punkflix playlists and subtitles only open with a browser User-Agent and cinezo's Referer;
  * segments open without them and the links are not bound to an IP. So clients get playlists
@@ -21,6 +23,7 @@ const PLAYER = 'https://player.cinezo.live';
 const UPSTREAM_HEADERS: Record<string, string> = { 'User-Agent': USER_AGENT, Referer: PLAYER + '/', Origin: PLAYER };
 const ALLOWED_HOSTS = /(^|\.)punkflix\.net$/i;
 const TIMEOUT_MS = Number(process.env.SWEETFOX_TIMEOUT_MS ?? 6000);
+const VIDSRC = process.env.SWEETFOX_VIDSRC !== '0';
 
 interface QueryRequest {
   imdb?: string;
@@ -68,16 +71,25 @@ fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
   try {
     const tmdb = await tmdbIdFor(imdb, series ? 'series' : 'movie');
     if (!tmdb) return { items: [], streams: [] };
-    const path = series ? `tv/${tmdb}/${season ?? 1}/${episode ?? 1}` : `movie/${tmdb}`;
-    const answer = await getJson<PunkflixAnswer>(`${API}/${path}.json`, UPSTREAM_HEADERS);
-    if (!answer) return { items: [], streams: [] };
-    const streams = toStreams(answer, series);
+    const s = series ? season ?? 1 : undefined;
+    const e = series ? episode ?? 1 : undefined;
+    const path = series ? `tv/${tmdb}/${s}/${e}` : `movie/${tmdb}`;
+    const [punk, vidsrc] = await Promise.allSettled([
+      getJson<PunkflixAnswer>(`${API}/${path}.json`, UPSTREAM_HEADERS),
+      VIDSRC ? resolveVidsrc(tmdb, s, e) : Promise.resolve(null),
+    ]);
+    if (punk.status === 'rejected') request.log.warn({ err: String(punk.reason?.message ?? punk.reason), imdb }, 'punkflix failed');
+    if (vidsrc.status === 'rejected') request.log.warn({ err: String(vidsrc.reason?.message ?? vidsrc.reason), imdb }, 'vidsrc failed');
+    const answer = punk.status === 'fulfilled' ? punk.value : null;
+    const vs = vidsrc.status === 'fulfilled' ? vidsrc.value : null;
+    const streams = [...(answer ? toStreams(answer, series) : []), ...(vs ? vidsrcStreams(vs, series) : [])];
+    if (!streams.length) return { items: [], streams: [] };
     const item = {
       id: `sweetfox:${path}`,
-      title: answer.series ?? answer.title ?? imdb,
+      title: answer?.series ?? answer?.title ?? vs?.title ?? imdb,
       type: series ? 'series' : 'movie',
       imdb,
-      ...(answer.year ? { year: answer.year } : {}),
+      ...(answer?.year ? { year: answer.year } : {}),
       streams,
     };
     return { items: [item], streams };
@@ -108,13 +120,31 @@ function toStreams(answer: PunkflixAnswer, series: boolean): Stream[] {
     }));
   return [{
     id: 'sweetfox-punkflix',
-    title: details || 'SweetFox',
+    title: ['Jennifer', details].filter(Boolean).join(' · '),
     url: `${PUBLIC_URL}/hls?u=${encodeURIComponent(hls)}`,
     quality: qualityOf(answer.quality?.resolution),
     source: 'SweetFox',
     ...(subtitles.length ? { subtitles } : {}),
     ...(series ? { behaviorHints: { bingeGroup: 'sweetfox-punkflix' } } : {}),
   }];
+}
+
+function vidsrcStreams(vs: NonNullable<Awaited<ReturnType<typeof resolveVidsrc>>>, series: boolean): Stream[] {
+  // The release name ("Inception.2010.1080p.BrRip.x264.YIFY.mp4") says more than the server number.
+  const release = vs.fileName?.split('/').pop()?.replace(/\.(mp4|mkv|avi)$/i, '');
+  return vs.streams.map((st, i) => ({
+    id: `sweetfox-vidsrc-${i}`,
+    title: ['VidSrc' + (vs.streams.length > 1 ? ` ${i + 1}` : ''), st.resolution, release].filter(Boolean).join(' · '),
+    url: proxied(PUBLIC_URL, st.url),
+    quality: qualityOf(st.resolution) ?? qualityFromName(release),
+    source: 'SweetFox',
+    ...(series ? { behaviorHints: { bingeGroup: `sweetfox-vidsrc-${i}` } } : {}),
+  }));
+}
+
+function qualityFromName(name?: string): string | undefined {
+  const m = name?.match(/(2160|1080|720|480)p/i);
+  return m ? `${m[1]}p` : undefined;
 }
 
 function qualityOf(resolution?: string): string | undefined {
@@ -221,6 +251,33 @@ fastify.get<{ Querystring: { u?: string } }>('/sub', async (request, reply) => {
   reply.header('Access-Control-Allow-Origin', '*').header('Cache-Control', 'public, max-age=3600');
   if (!upstream.ok) return reply.code(upstream.status).send('upstream ' + upstream.status);
   return reply.type('text/vtt; charset=utf-8').send(Buffer.from(await upstream.arrayBuffer()));
+});
+
+/* vidsrc: playlists get the token stamped and are rewritten; segments lose the JPEG put in front. */
+fastify.get<{ Querystring: { u?: string; s?: string } }>('/vs', async (request, reply) => {
+  const target = request.query.u ?? '';
+  if (!/^https:\/\//.test(target) || !signedOk(target, request.query.s ?? '')) return reply.code(403).send('not signed');
+  const upstream = await fetchUpstream(target);
+  reply.header('Access-Control-Allow-Origin', '*');
+  if (!upstream.ok) {
+    request.log.warn({ status: upstream.status, target: target.slice(0, 100) }, 'vidsrc upstream refused');
+    return reply.code(upstream.status).send('upstream ' + upstream.status);
+  }
+  const cut = photoBytes(target);
+  const type = upstream.headers.get('content-type') ?? '';
+  if (!cut && !/image|video|octet/i.test(type)) {
+    const text = await upstream.text();
+    if (text.startsWith('#EXTM3U')) {
+      return reply.header('Cache-Control', 'no-store').type('application/vnd.apple.mpegurl').send(rewriteVidsrcPlaylist(text, target, PUBLIC_URL));
+    }
+    return reply.type(type || 'text/plain').send(text);
+  }
+  const body = Buffer.from(await upstream.arrayBuffer());
+  const data = cut && body.length > cut ? body.subarray(cut) : body;
+  return reply
+    .header('Cache-Control', 'public, max-age=3600')
+    .type(cut ? 'video/mp2t' : type || 'application/octet-stream')
+    .send(data);
 });
 
 fastify.listen({ port: PORT, host: '0.0.0.0' }).catch((err) => {
