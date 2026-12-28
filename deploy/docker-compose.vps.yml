@@ -8,8 +8,7 @@
 # Run from /opt/streamhub:  docker compose -f deploy/docker-compose.vps.yml --env-file .env up -d --build
 # .env (created by hand, not in git): STREMIO_HOST, LAMPA_HOST, UA_PROXY_URL, TMDB_API_KEY, KODIK_TOKEN, KODIK_API_URL
 #
-# Not here: sample-provider (mock data) and miruro-provider (its /proxy links
-# carry the internal host Core called it by, so clients cannot open them).
+# Not here: sample-provider (mock data).
 name: streamhub
 
 x-logging: &logging
@@ -21,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query
+      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query
       - NODE_ENV=production
-    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider]
+    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -49,6 +48,27 @@ services:
       - traefik.http.routers.streamhub-rezka.middlewares=streamhub-rezka-strip
       - traefik.http.middlewares.streamhub-rezka-strip.stripprefix.prefixes=/rezka
       - traefik.http.services.streamhub-rezka.loadbalancer.server.port=4100
+
+  miruro-provider:
+    build: ../providers/miruro-provider
+    environment:
+      - PORT=4700
+      - MIRURO_BASE_URL=${MIRURO_BASE_URL:-https://miruro.cx}
+      # Players open HLS and subtitles through /miruro/proxy and /miruro/subtitles on the Stremio host.
+      - MIRURO_PUBLIC_URL=https://${STREMIO_HOST}/miruro
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-miruro.entrypoints=websecure
+      - traefik.http.routers.streamhub-miruro.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/miruro/proxy`) || PathPrefix(`/miruro/subtitles`))
+      - traefik.http.routers.streamhub-miruro.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-miruro.middlewares=streamhub-miruro-strip
+      - traefik.http.middlewares.streamhub-miruro-strip.stripprefix.prefixes=/miruro
+      - traefik.http.services.streamhub-miruro.loadbalancer.server.port=4700
 
   kodik-provider:
     build: ../providers/kodik-provider

@@ -85,7 +85,11 @@ export function contentTypeFor(url: string, upstream: string | null): string {
   return (ext && table[ext]) || 'application/octet-stream';
 }
 
+/** Public base of this provider's /proxy and /subtitles routes, e.g. https://host/miruro behind a path prefix. */
+export const PUBLIC_URL = (process.env.MIRURO_PUBLIC_URL ?? '').replace(/\/+$/, '');
+
 export function originOf(headers: Record<string, unknown>, protocol: string): string {
+  if (PUBLIC_URL) return PUBLIC_URL;
   const proto = headers['x-forwarded-proto'] ?? protocol ?? 'http';
   const host = headers['x-forwarded-host'] ?? headers.host;
   return proto + '://' + host;

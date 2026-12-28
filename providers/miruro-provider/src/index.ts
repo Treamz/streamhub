@@ -5,6 +5,7 @@ import { displayTitle, findByImdb, searchItems, watchPage } from './remote.js';
 import { collectEntries } from './resolve.js';
 import { throughProxy } from './proxy-streams.js';
 import { registerStreamProxy } from './stream-proxy.js';
+import { PUBLIC_URL } from './edge-helpers.js';
 import type { Item, QueryRequest, Stream, Track, WatchSource } from './types.js';
 
 const PORT = Number(process.env.PORT ?? 4700);
@@ -15,6 +16,13 @@ const fastify = Fastify({ logger: true });
 await fastify.register(cors, { origin: '*', methods: ['GET', 'HEAD', 'OPTIONS'] });
 
 fastify.get('/health', async () => ({ status: 'ok' }));
+
+// Capabilities for Core: no catalogs, one source users can switch on or off.
+fastify.get('/catalogs', async () => ({
+  catalogs: [],
+  provider: { id: 'miruro', name: 'Miruro' },
+  sources: [{ id: 'miruro', name: 'Miruro', description: 'Аніме англійською: субтитри та дубляж', anime: true }],
+}));
 registerStreamProxy(fastify);
 
 fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
@@ -106,6 +114,7 @@ function linkFromHref(href: string): MediaLink | null {
 }
 
 function originOf(request: { headers: Record<string, unknown>; protocol?: string }): string {
+  if (PUBLIC_URL) return PUBLIC_URL;
   const proto = (request.headers['x-forwarded-proto'] as string) ?? request.protocol ?? 'http';
   const host = request.headers['x-forwarded-host'] ?? request.headers.host;
   return proto + '://' + String(host);
