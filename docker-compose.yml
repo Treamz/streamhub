@@ -3,7 +3,7 @@ services:
     build: ./core
     environment:
       - PORT=8080
-      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
+      - PROVIDERS=http://anime-provider:5400/query,http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
     ports:
       - "8080:8080"
     depends_on:
@@ -15,6 +15,7 @@ services:
       - sweetfox-provider
       - anikoto-provider
       - cinejoy-provider
+      - anime-provider
 
   sample-provider:
     build: ./providers/sample-provider
@@ -67,6 +68,13 @@ services:
       - TMDB_API_KEY=${TMDB_API_KEY:-}
     ports:
       - "5100:5100"
+
+  anime-provider:
+    build: ./providers/anime-provider
+    environment:
+      - PORT=5400
+    ports:
+      - "5400:5400"
 
   anikoto-provider:
     build: ./providers/anikoto-provider

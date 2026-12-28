@@ -31,6 +31,7 @@ The public instance is at **https://streamhub.treamz.me**.
   - the sort order (by source, or by quality).
   The page builds a personal install link.
 - What you get:
+  - anime catalogs on the board that belong to no source, first: New episodes, Trending, This season, Top rated, Movies (AniList, IMDb titles, so every source answers their streams);
   - AnimeON catalogs on the board: «Нові серії», «Популярне», «Онгоїнги», «Найкраще», «Фільми», with genres and paging;
   - search over AnimeON and over IMDb titles (TMDB);
   - AnimeON cards with episodes;
@@ -60,6 +61,7 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
 | `sweetfox-provider` | 5100 | SweetFox | English, up to 4K. Four of its servers: Vidora (direct MP4s, English sub and dub for anime), VidRift (direct HLS), Jennifer (punkflix; only playlists and subtitles go through `/sweetfox/hls` and `/sweetfox/sub`, video comes from the CDN) and VidSrc (vsembed; playlists and video go through `/sweetfox/vs`, because its tokens are bound to the server's IP). See [its README](providers/sweetfox-provider/README.md) |
 | `anikoto-provider` | 5200 | Anikoto | Anime in English, Japanese audio with subtitles and English dub, from Anikoto's megaplay player by AniList id. IMDb and `kitsu:` ids are mapped with Fribb's anime-lists. Playlists, video and subtitles go through `/anikoto/hls` (the CDN wants megaplay's Referer). See [its README](providers/anikoto-provider/README.md) |
 | `cinejoy-provider` | 5300 | Cinejoy | English, up to 4K, four servers: Light (4K, HEVC), Nebula, Solara and Polaris (many subtitles). Cinejoy's API answers through an encrypted envelope sealed by its own WASM, run in Node. Light and Nebula go through `/cinejoy/hls` (Light needs Cinejoy's Origin; both are cut by SNI on some home networks), Solara and Polaris are direct. See [its README](providers/cinejoy-provider/README.md) |
+| `anime-provider` | 5400 | AniList | Anime catalogs that belong to no source: new episodes, trending, this season, top rated, movies. Titles carry IMDb ids (Fribb's anime-lists), so Cinemeta shows the card and every source answers. No streams. See [its README](providers/anime-provider/README.md) |
 | `sample-provider` | 4000 | mock | Development only |
 | `eneyida-` / `uaflix-` / `uaserial-provider` | — | — | Older scrapers. Kept in the repo but not wired: lampa-ua covers these sites |
 

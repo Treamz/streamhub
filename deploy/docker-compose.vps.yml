@@ -20,9 +20,19 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
+      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
       - NODE_ENV=production
-    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider]
+    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider]
+    networks: [internal]
+    logging: *logging
+    restart: unless-stopped
+
+  # Anime catalogs on the board that belong to no source (AniList, IMDb ids): internal only.
+  anime-provider:
+    build: ../providers/anime-provider
+    environment:
+      - PORT=5400
+      - NODE_ENV=production
     networks: [internal]
     logging: *logging
     restart: unless-stopped

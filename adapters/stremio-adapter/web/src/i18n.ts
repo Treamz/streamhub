@@ -70,6 +70,11 @@ export const PROVIDER_TEXT: Record<string, Record<Lang, string>> = {
 
 /** Catalog names by id (AnimeON names its rows in Ukrainian). */
 export const CATALOG_TEXT: Record<string, Record<Lang, string>> = {
+  'anime-new': { en: 'Anime · New episodes', uk: 'Аніме · Нові серії', ru: 'Аниме · Новые серии' },
+  'anime-trending': { en: 'Anime · Trending', uk: 'Аніме · У тренді', ru: 'Аниме · В тренде' },
+  'anime-season': { en: 'Anime · This season', uk: 'Аніме · Цього сезону', ru: 'Аниме · Этого сезона' },
+  'anime-top': { en: 'Anime · Top rated', uk: 'Аніме · Найкраще', ru: 'Аниме · Лучшее' },
+  'anime-movies': { en: 'Anime · Movies', uk: 'Аніме · Фільми', ru: 'Аниме · Фильмы' },
   'animeon-new': { en: 'AnimeON · New episodes', uk: 'AnimeON · Нові серії', ru: 'AnimeON · Новые серии' },
   'animeon-popular': { en: 'AnimeON · Popular', uk: 'AnimeON · Популярне', ru: 'AnimeON · Популярное' },
   'animeon-ongoing': { en: 'AnimeON · Ongoing', uk: 'AnimeON · Онгоїнги', ru: 'AnimeON · Онгоинги' },
