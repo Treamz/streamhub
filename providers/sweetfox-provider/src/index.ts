@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { resolveVidrift, type VidriftStream } from './vidrift.js';
 import { bestPerVoice, resolveVidora, type VidoraTrack } from './vidora.js';
 import { fetchUpstream, photoBytes, proxied, resolveVidsrc, rewritePlaylist as rewriteVidsrcPlaylist, signedOk } from './vidsrc.js';
 
@@ -26,6 +27,7 @@ const ALLOWED_HOSTS = /(^|\.)punkflix\.net$/i;
 const TIMEOUT_MS = Number(process.env.SWEETFOX_TIMEOUT_MS ?? 6000);
 const VIDSRC = process.env.SWEETFOX_VIDSRC !== '0';
 const VIDORA = process.env.SWEETFOX_VIDORA !== '0';
+const VIDRIFT = process.env.SWEETFOX_VIDRIFT !== '0';
 
 interface QueryRequest {
   imdb?: string;
@@ -76,11 +78,13 @@ fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
     const s = series ? season ?? 1 : undefined;
     const e = series ? episode ?? 1 : undefined;
     const path = series ? `tv/${tmdb}/${s}/${e}` : `movie/${tmdb}`;
-    const [punk, vidsrc, vidora] = await Promise.allSettled([
+    const [punk, vidsrc, vidora, vidrift] = await Promise.allSettled([
       getJson<PunkflixAnswer>(`${API}/${path}.json`, UPSTREAM_HEADERS),
       VIDSRC ? resolveVidsrc(tmdb, s, e) : Promise.resolve(null),
       VIDORA ? resolveVidora(tmdb, s, e) : Promise.resolve([] as VidoraTrack[]),
+      VIDRIFT ? resolveVidrift(tmdb, s, e) : Promise.resolve(null),
     ]);
+    if (vidrift.status === 'rejected') request.log.warn({ err: String(vidrift.reason?.message ?? vidrift.reason), imdb }, 'vidrift failed');
     if (vidora.status === 'rejected') request.log.warn({ err: String(vidora.reason?.message ?? vidora.reason), imdb }, 'vidora failed');
     if (punk.status === 'rejected') request.log.warn({ err: String(punk.reason?.message ?? punk.reason), imdb }, 'punkflix failed');
     if (vidsrc.status === 'rejected') request.log.warn({ err: String(vidsrc.reason?.message ?? vidsrc.reason), imdb }, 'vidsrc failed');
@@ -89,6 +93,7 @@ fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
     const streams = [
       ...(answer ? toStreams(answer, series) : []),
       ...(vidora.status === 'fulfilled' ? vidoraStreams(vidora.value, series) : []),
+      ...(vidrift.status === 'fulfilled' && vidrift.value ? [vidriftStream(vidrift.value, series)] : []),
       ...(vs ? vidsrcStreams(vs, series) : []),
     ];
     if (!streams.length) return { items: [], streams: [] };
@@ -153,6 +158,17 @@ function vidoraStreams(tracks: VidoraTrack[], series: boolean): Stream[] {
       ...(series ? { behaviorHints: { bingeGroup: `sweetfox-vidora-${t.lang}-${t.mode}` } } : {}),
     };
   });
+}
+
+function vidriftStream(v: VidriftStream, series: boolean): Stream {
+  return {
+    id: 'sweetfox-vidrift',
+    title: ['VidRift', v.resolution, v.audio.length ? '🔊 ' + v.audio.join(', ') : ''].filter(Boolean).join(' · '),
+    url: v.url,
+    quality: qualityOf(v.resolution),
+    source: 'SweetFox',
+    ...(series ? { behaviorHints: { bingeGroup: 'sweetfox-vidrift' } } : {}),
+  };
 }
 
 function vidsrcStreams(vs: NonNullable<Awaited<ReturnType<typeof resolveVidsrc>>>, series: boolean): Stream[] {

@@ -2,10 +2,11 @@
 
 Streams from [SweetFox](https://sweetfox.st) for StreamHub. Port 5100.
 
-SweetFox has no videos of its own. It embeds third-party players by TMDB id: vidlink, vidora, vsembed, cinezo and others. Three of them are used here:
+SweetFox has no videos of its own. It embeds third-party players by TMDB id: vidlink, vidora, vsembed, cinezo and others. Four of them are used here:
 
 - **Jennifer** — cinezo's "Jennifer 4K" server (`punkflix.net`). It answers a plain JSON per TMDB id with one HLS stream, up to 4K, with every audio track and subtitles.
 - **Vidora** — `stream.hls.lol/mbox?tmdbId=&type=` (`src/vidora.ts`): plain JSON with MP4 files on the hakunaymatata CDN. Tracks: original; English sub and dub for anime; Hindi, Tamil and Telugu dubs. The player solves a proof-of-work first, but `/mbox` only checks for a browser User-Agent. The MP4s open from any IP without headers, so nothing is proxied. One stream per language and mode, at the best quality.
+- **VidRift** — `embed.vidrift.net/embed/…` (`src/vidrift.ts`). The page, fetched with browser navigation headers, carries `embedMeta.bigbangUrl`, a ready HLS master with its audio tracks and subtitles. The master and its fMP4 segments (named `.jpg`) open from any IP without headers, so nothing is proxied.
 - **VidSrc** — the vsembed player (`src/vidsrc.ts`). The chain:
   1. `vsembed.ru/vs_src.php` returns the inner player page.
   2. Its player page carries an `apiToken`, single-use and bound to this server's /24.
@@ -17,6 +18,8 @@ SweetFox has no videos of its own. It embeds third-party players by TMDB id: vid
 Not used:
 - vidlink answers non-browser clients with decoy links to hosts that do not exist.
 - VidQueen, VidGold and VidMario (SweetFox's own player under three names) sit behind a Cloudflare Turnstile captcha.
+- VidBolt answers 404 for every title, a browser with SweetFox's Referer included.
+- vidcine is cinezo with VidRift's look.
 - vidup runs its player in a bytecode VM, with signed and encrypted API calls; only a real browser gets a stream.
 - cinezo's other servers: Zendaya answers 410, Sadie is behind a Cloudflare block, Berlin adds advertising subtitles.
 
@@ -35,6 +38,7 @@ Not used:
 | `SWEETFOX_TIMEOUT_MS` | `6000` | Per punkflix request |
 | `SWEETFOX_VIDSRC` | on | `0` turns VidSrc off |
 | `SWEETFOX_VIDORA` | on | `0` turns Vidora off |
+| `SWEETFOX_VIDRIFT` | on | `0` turns VidRift off |
 | `SWEETFOX_SECRET` | random at start | Signs `/vs` links; set it so links survive a restart |
 | `VSEMBED_URL`, `VSEMBED_TIMEOUT_MS` | `https://vsembed.ru`, `6500` | |
 
