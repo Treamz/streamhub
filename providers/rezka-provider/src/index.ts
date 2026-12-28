@@ -362,7 +362,7 @@ function parseStreamList(rawList: string, subsRaw?: string): Stream[] {
     const urls = m[2].split(/\s+or\s+/).map((u) => u.trim()).filter((u) => /^https?:\/\//.test(u));
     if (!urls.length) continue;
     const quality = /\d{3,4}p/i.exec(label)?.[0] ?? label;
-    streams.push({ id: `rezka-${quality}`, title: label, url: viaProxy(urls[0]), quality, source: 'rezka' });
+    streams.push({ id: `rezka-${quality}`, title: label, url: viaProxy(urls[0]), quality, source: 'HDRezka' });
   }
   streams.reverse(); // best quality first
   if (subsRaw && streams.length) {
@@ -397,19 +397,19 @@ function extractStreamsFromHtml(html: string): Stream[] {
         title: quality.toUpperCase(),
         url,
         quality,
-        source: 'rezka',
+        source: 'HDRezka',
       });
     } else if (part.startsWith('http')) {
       streams.push({
         id: `rezka-${streams.length}`,
         url: part,
-        source: 'rezka',
+        source: 'HDRezka',
       });
     }
   }
 
   if (streams.length === 0 && fileRaw.startsWith('http')) {
-    streams.push({ id: 'rezka-0', url: fileRaw, source: 'rezka' });
+    streams.push({ id: 'rezka-0', url: fileRaw, source: 'HDRezka' });
   }
 
   if (subsMatch) {

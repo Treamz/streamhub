@@ -253,7 +253,7 @@ async function extractStreams(
         ? `S${season}E${episode}${voice ? ` • ${voice}` : ''}`
         : (voice || direct.quality || 'Kodik');
 
-      pushStream(streams, streamUrl, title, 'kodik-provider', direct.quality);
+      pushStream(streams, streamUrl, title, 'Kodik', direct.quality);
     }
   }
 

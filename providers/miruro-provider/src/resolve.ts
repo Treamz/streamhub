@@ -142,7 +142,7 @@ export function toStreams(source: WatchSource, entries: SourceEntry[], watch: Pa
       title,
       url: entry.url,
       quality: qualityOf(entry.url),
-      source: 'miruro-provider',
+      source: 'Miruro',
       subtitles: subtitles.length ? subtitles : undefined,
       behaviorHints: entry.headers ? { notWebReady: true, proxyHeaders: { request: entry.headers } } : undefined,
     };

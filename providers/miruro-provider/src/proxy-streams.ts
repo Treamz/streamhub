@@ -32,7 +32,7 @@ export function throughProxy(
       title,
       url: proxyPath(origin, entry.url),
       quality: qualityOf(entry.url),
-      source: 'miruro-provider',
+      source: 'Miruro',
       subtitles: subs.length ? subs : undefined,
     };
   });
