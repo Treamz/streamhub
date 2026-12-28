@@ -107,7 +107,15 @@ fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
   if (body.id && /^(animeon|kitsu):/.test(body.id)) return nativeStreams(body.id, body.type);
   const imdb = body.imdb ?? body.imdbId;
   if (!imdb || !/^tt\d+$/.test(imdb)) {
-    // The engine finds titles from a card (IMDb → names, year, type); a bare title search is not its job.
+    // The engine finds streams from a card (IMDb → names, year, type). A bare title is turned
+    // into cards instead, so a search can lead to IMDb titles every provider resolves.
+    if (body.query) {
+      try {
+        return { items: await searchCards(body.query, body.type, body.year), streams: [] };
+      } catch (error) {
+        request.log.warn({ err: error }, 'title search failed');
+      }
+    }
     return { items: [], streams: [] };
   }
 
@@ -246,6 +254,77 @@ async function nativeStreams(id: string, wanted?: string) {
   const data = JSON.parse(res.body || '{}') as { streams?: StremioStream[] };
   const streams = (data.streams ?? []).filter((s) => s.url).map((s, index) => toCanonical(s, index));
   return { items: [], streams };
+}
+
+/* ---------- Title search → IMDb cards (TMDB, or Cinemeta without a key) ---------- */
+
+const TMDB_KEY = (process.env.TMDB_API_KEY ?? '').trim();
+const searchCache = new Map<string, { at: number; value: Promise<unknown[]> }>();
+
+async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
+  return (await res.json()) as T;
+}
+
+function tmdb<T>(pathname: string): Promise<T> {
+  const v4 = TMDB_KEY.length > 40; // v4 read token vs v3 key, as the engine does
+  const sep = pathname.includes('?') ? '&' : '?';
+  const url = `https://api.themoviedb.org/3${pathname}${v4 ? '' : `${sep}api_key=${encodeURIComponent(TMDB_KEY)}`}`;
+  return getJson<T>(url, v4 ? { Authorization: `Bearer ${TMDB_KEY}` } : {});
+}
+
+interface TmdbRow { id: number; media_type?: string; title?: string; name?: string; release_date?: string; first_air_date?: string; poster_path?: string; overview?: string }
+
+async function searchCards(query: string, type?: string, year?: number): Promise<unknown[]> {
+  const key = `${type ?? 'any'}|${year ?? ''}|${query.toLowerCase()}`;
+  const hit = searchCache.get(key);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.value;
+  const value = (TMDB_KEY ? tmdbCards(query, type, year) : cinemetaCards(query, type)).catch((err) => {
+    searchCache.delete(key);
+    throw err;
+  });
+  searchCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+async function tmdbCards(query: string, type?: string, year?: number): Promise<unknown[]> {
+  const kinds = type === 'movie' ? ['movie'] : type === 'series' ? ['tv'] : ['movie', 'tv'];
+  const lists = await Promise.all(kinds.map((kind) =>
+    tmdb<{ results?: TmdbRow[] }>(`/search/${kind}?language=uk-UA&query=${encodeURIComponent(query)}${year ? `&${kind === 'movie' ? 'year' : 'first_air_date_year'}=${year}` : ''}`)
+      .then((r) => (r.results ?? []).slice(0, 8).map((row) => ({ ...row, media_type: kind }))),
+  ));
+  const rows = lists.flat();
+  const cards = await Promise.all(rows.map(async (row) => {
+    const ids = await tmdb<{ imdb_id?: string }>(`/${row.media_type}/${row.id}/external_ids`).catch(() => ({} as { imdb_id?: string }));
+    if (!ids.imdb_id) return null;
+    const y = Number((row.release_date || row.first_air_date || '').slice(0, 4));
+    return {
+      id: ids.imdb_id,
+      imdb: ids.imdb_id,
+      title: row.title || row.name || ids.imdb_id,
+      type: row.media_type === 'movie' ? 'movie' : 'series',
+      ...(y ? { year: y } : {}),
+      ...(row.poster_path ? { poster: `https://image.tmdb.org/t/p/w342${row.poster_path}` } : {}),
+      ...(row.overview ? { overview: row.overview } : {}),
+    };
+  }));
+  return cards.filter(Boolean) as unknown[];
+}
+
+async function cinemetaCards(query: string, type?: string): Promise<unknown[]> {
+  const kinds = type === 'movie' ? ['movie'] : type === 'series' ? ['series'] : ['movie', 'series'];
+  const lists = await Promise.all(kinds.map((kind) =>
+    getJson<{ metas?: Array<{ imdb_id?: string; id: string; name: string; releaseInfo?: string; poster?: string }> }>(
+      `https://v3-cinemeta.strem.io/catalog/${kind}/top/search=${encodeURIComponent(query)}.json`,
+    ).then((r) => (r.metas ?? []).slice(0, 10).map((m) => ({ ...m, kind })))));
+  return lists.flat()
+    .filter((m) => /^tt\d+$/.test(m.imdb_id ?? m.id))
+    .map((m) => {
+      const y = Number(String(m.releaseInfo ?? '').slice(0, 4));
+      const imdb = m.imdb_id ?? m.id;
+      return { id: imdb, imdb, title: m.name, type: m.kind, ...(y ? { year: y } : {}), ...(m.poster ? { poster: m.poster } : {}) };
+    });
 }
 
 async function metaFor(type: string, id: string): Promise<EngineMeta | null> {

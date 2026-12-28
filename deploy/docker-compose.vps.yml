@@ -21,7 +21,7 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://lampa-ua-provider:4900/query
+      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query
       - NODE_ENV=production
     depends_on: [rezka-provider, kodik-provider, lampa-ua-provider]
     networks: [internal]

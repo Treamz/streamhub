@@ -125,7 +125,18 @@ async function searchKodik(
 
   const data = (await res.json()) as KodikSearchResponse;
   request.log.info({ url: shown, count: data.results?.length ?? 0 }, 'kodik search');
-  return data.results ?? [];
+  const results = data.results ?? [];
+  // Kodik's title search is fuzzy ("Во все тяжкие" brings "Во бору брусника"): keep rows whose
+  // own or original title contains the query, unless the lookup was by id.
+  if (!opts.query || opts.imdb || opts.kinopoisk) return results;
+  const needle = looseTitle(opts.query);
+  return results.filter((r) =>
+    [r.title, r.title_orig, r.material_data?.title, r.material_data?.anime_title].some((t) => looseTitle(t).includes(needle)),
+  );
+}
+
+function looseTitle(value?: string): string {
+  return (value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 function toItem(r: KodikResult): Item {
