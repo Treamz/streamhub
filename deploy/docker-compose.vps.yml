@@ -29,11 +29,23 @@ services:
     build: ../providers/rezka-provider
     environment:
       - PORT=4100
-      - REZKA_BASE_URL=${REZKA_BASE_URL:-https://rezka-ua.tv}
+      # hdrezka.me still serves film pages; rezka-ua.tv, rezka.ag and hdrezka.website put them behind Anubis.
+      - REZKA_BASE_URL=${REZKA_BASE_URL:-https://hdrezka.me}
+      # CDN links only open from this VPS's IP, so players get them through /rezka/hls on the Stremio host.
+      - REZKA_PUBLIC_URL=https://${STREMIO_HOST}/rezka
       - NODE_ENV=production
-    networks: [internal]
+    networks: [internal, addon_torrentio-network]
     logging: *logging
     restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-rezka.entrypoints=websecure
+      - traefik.http.routers.streamhub-rezka.rule=Host(`${STREMIO_HOST}`) && PathPrefix(`/rezka/hls`)
+      - traefik.http.routers.streamhub-rezka.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-rezka.middlewares=streamhub-rezka-strip
+      - traefik.http.middlewares.streamhub-rezka-strip.stripprefix.prefixes=/rezka
+      - traefik.http.services.streamhub-rezka.loadbalancer.server.port=4100
 
   kodik-provider:
     build: ../providers/kodik-provider

@@ -5,7 +5,7 @@ Modular backend platform that aggregates video streams from multiple sources and
 ## Layout
 - `core/` — API gateway exposing canonical `/query` endpoint and dispatching to providers.
 - `providers/` — source provider services implementing `/query` and returning canonical Items + Streams.
-- `providers/rezka-provider/` — scraper for rezka (default mirror `https://rezkaproxy.treamz.me`), accepts `query` or direct `href`, optional `year`, extracts streams/subtitles from player config.
+- `providers/rezka-provider/` — scraper for rezka (default mirror `https://rezkaproxy.treamz.me`), accepts `query` or direct `href`, optional `year`, extracts streams/subtitles from player config. IMDb-only requests are resolved to a title via Cinemeta; series episodes come from `/ajax/get_cdn_series/`. CDN links are bound to the fetching IP, so with `REZKA_PUBLIC_URL` set they go through the provider's `/hls?u=` route (deploy/docker-compose.vps.yml publishes it as `/rezka/hls`).
 - `providers/eneyida-provider/` — scraper for eneyida (`https://eneyida.tv`), accepts `query`/`imdb` or `href`, optional `year`, extracts streams from common player tags and PlayerJS configs (Ashdi/hdvb). Not wired by default: lampa-ua-provider covers this site.
 - `providers/uaflix-provider/` — scraper for uafix/uaflix (`https://uafix.net`), accepts `query`/`imdb` or `href`, optional `year`, parses iframe players (Ashdi/m3u8), supports `season`/`episode` when JSON present. Not wired by default: lampa-ua-provider covers this site.
 - `providers/kodik-provider/` — Kodik API client (requires `KODIK_TOKEN`, optional `KODIK_API_URL`), accepts imdb/kinopoisk/title, optional `year`, returns episodes when available.
