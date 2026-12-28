@@ -3,7 +3,7 @@ services:
     build: ./core
     environment:
       - PORT=8080
-      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query
+      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query
     ports:
       - "8080:8080"
     depends_on:
@@ -12,6 +12,7 @@ services:
       - kodik-provider
       - miruro-provider
       - lampa-ua-provider
+      - sweetfox-provider
 
   sample-provider:
     build: ./providers/sample-provider
@@ -55,6 +56,15 @@ services:
       - LAMPA_UA_SOURCES=${LAMPA_UA_SOURCES:-}
     ports:
       - "4900:4900"
+
+  sweetfox-provider:
+    build: ./providers/sweetfox-provider
+    environment:
+      - PORT=5100
+      - SWEETFOX_PUBLIC_URL=${SWEETFOX_PUBLIC_URL:-http://localhost:5100}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+    ports:
+      - "5100:5100"
 
   stremio-adapter:
     build: ./adapters/stremio-adapter

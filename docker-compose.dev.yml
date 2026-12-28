@@ -7,7 +7,7 @@ services:
     command: sh -c "npm install && npm run dev"
     environment:
       - PORT=8080
-      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://filmix-provider:4800/query,http://lampa-ua-provider:4900/query
+      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://filmix-provider:4800/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query
       - NODE_ENV=development
     ports:
       - "8080:8080"
@@ -101,6 +101,20 @@ services:
       - NODE_ENV=development
     ports:
       - "4900:4900"
+
+  sweetfox-provider:
+    image: node:20
+    working_dir: /app
+    volumes:
+      - ./providers/sweetfox-provider:/app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      - PORT=5100
+      - SWEETFOX_PUBLIC_URL=${SWEETFOX_PUBLIC_URL:-http://localhost:5100}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - NODE_ENV=development
+    ports:
+      - "5100:5100"
 
   stremio-adapter:
     image: node:20

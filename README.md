@@ -1,6 +1,9 @@
 # StreamHub
 
-StreamHub collects video streams from several sources into one API and serves them to Stremio and Lampa. It covers Ukrainian dubs (AnimeON and eight DLE sites, through the lampa-ua engine), HDRezka and Kodik.
+StreamHub collects video streams from several sources into one API and serves them to Stremio and Lampa. It covers:
+- Ukrainian dubs: AnimeON and eight DLE sites, through the lampa-ua engine;
+- HDRezka and Kodik;
+- in English: Miruro (anime) and SweetFox (films and series, up to 4K).
 
 A Core API gateway fans every request out to source providers and merges their canonical answers. Client adapters only translate Core's data for their platform. Every part runs as its own container.
 
@@ -8,7 +11,9 @@ A Core API gateway fans every request out to source providers and merges their c
 Stremio ─┐                        ┌─ lampa-ua-provider  (AnimeON, UAKino, UASerials, UAFlix,
          ├─ adapters ─► core ─────┤                       Eneyida, UAFilm, Kinotron, AniTube, AnimeUA)
 Lampa  ──┘   (transform)  (fan-out)├─ rezka-provider     (HDRezka)
-                                  └─ kodik-provider     (Kodik API)
+                                  ├─ kodik-provider     (Kodik API)
+                                  ├─ miruro-provider    (Miruro, anime in English)
+                                  └─ sweetfox-provider  (SweetFox, English, up to 4K)
 ```
 
 ## Use it
@@ -49,7 +54,8 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
 | `lampa-ua-provider` | 4900 | AnimeON, UAKino, UASerials, UAFlix, Eneyida, UAFilm, Kinotron, AniTube, AnimeUA | Runs the lampa-ua engine as is (see below) |
 | `rezka-provider` | 4100 | HDRezka | Scraper, with an HLS route for IP-bound CDN links |
 | `kodik-provider` | 4400 | Kodik | Kodik API (`KODIK_TOKEN`) |
-| `miruro-provider` | 4700 | Miruro | Anime, English. Not deployed on the VPS: its `/proxy` links point at the internal host |
+| `miruro-provider` | 4700 | Miruro | Anime in English. HLS goes through its `/proxy`, published on the VPS as `/miruro/proxy` (`MIRURO_PUBLIC_URL`) |
+| `sweetfox-provider` | 5100 | SweetFox | English, up to 4K, via cinezo's punkflix server. Only playlists and subtitles go through it (`/sweetfox/hls`, `/sweetfox/sub`); video comes from the CDN. See [its README](providers/sweetfox-provider/README.md) |
 | `sample-provider` | 4000 | mock | Development only |
 | `eneyida-` / `uaflix-` / `uaserial-provider` | — | — | Older scrapers. Kept in the repo but not wired: lampa-ua covers these sites |
 
@@ -151,5 +157,5 @@ curl -s -X POST localhost:8080/query -H 'Content-Type: application/json' \
 ## Roadmap
 - Lampa adapter: AnimeON catalogs, source settings, and an IMDb lookup by TMDB id for series cards that carry none.
 - Rezka: a fallback when `hdrezka.me` also goes behind Anubis.
-- Miruro on the VPS (public `/proxy` links).
+- SweetFox: more of its players than punkflix.
 - Contract tests between Core and providers; rate limiting and observability.

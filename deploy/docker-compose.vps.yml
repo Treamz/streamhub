@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query
+      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query
       - NODE_ENV=production
-    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider]
+    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -69,6 +69,27 @@ services:
       - traefik.http.routers.streamhub-miruro.middlewares=streamhub-miruro-strip
       - traefik.http.middlewares.streamhub-miruro-strip.stripprefix.prefixes=/miruro
       - traefik.http.services.streamhub-miruro.loadbalancer.server.port=4700
+
+  sweetfox-provider:
+    build: ../providers/sweetfox-provider
+    environment:
+      - PORT=5100
+      # Playlists and subtitles go through /sweetfox/hls and /sweetfox/sub; segments come straight from the CDN.
+      - SWEETFOX_PUBLIC_URL=https://${STREMIO_HOST}/sweetfox
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-sweetfox.entrypoints=websecure
+      - traefik.http.routers.streamhub-sweetfox.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/sweetfox/hls`) || PathPrefix(`/sweetfox/sub`))
+      - traefik.http.routers.streamhub-sweetfox.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-sweetfox.middlewares=streamhub-sweetfox-strip
+      - traefik.http.middlewares.streamhub-sweetfox-strip.stripprefix.prefixes=/sweetfox
+      - traefik.http.services.streamhub-sweetfox.loadbalancer.server.port=5100
 
   kodik-provider:
     build: ../providers/kodik-provider
