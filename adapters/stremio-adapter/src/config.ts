@@ -1,0 +1,85 @@
+/**
+ * Per-user addon configuration, carried in the first path segment as Torrentio does:
+ *   /{config}/manifest.json   with config = "key=value|key=value", lists comma-separated.
+ *
+ *   sources=animeon,uakino,rezka   source ids to ask Core for (default: all)
+ *   catalogs=animeon-new,...       catalogs to show (default: all; "none" = no catalogs)
+ *   qualityfilter=480p,unknown     quality groups to hide
+ *   sort=quality                   "source" (provider order, default) or "quality"
+ *   realdebrid=KEY                 Real-Debrid key for magnet links
+ *
+ * Defaults are left out when serialising, so the plain URL is the default configuration.
+ */
+
+export const QUALITY_GROUPS = ['2160p', '1080p', '720p', '480p', 'unknown'] as const;
+export type QualityGroup = (typeof QUALITY_GROUPS)[number];
+export const SORTS = ['source', 'quality'] as const;
+export type SortMode = (typeof SORTS)[number];
+
+export interface AddonConfig {
+  sources?: string[];
+  catalogs?: string[];
+  qualityFilter: QualityGroup[];
+  sort: SortMode;
+  realdebrid?: string;
+}
+
+export const DEFAULT_CONFIG: AddonConfig = { qualityFilter: [], sort: 'source' };
+
+const LIST_KEYS = new Set(['sources', 'catalogs', 'qualityfilter']);
+
+export function parseConfig(segment?: string): AddonConfig {
+  const config: AddonConfig = { ...DEFAULT_CONFIG, qualityFilter: [] };
+  if (!segment) return config;
+  let raw = segment;
+  try {
+    raw = decodeURIComponent(segment);
+  } catch {
+    /* keep it as is */
+  }
+  for (const pair of raw.split('|')) {
+    const i = pair.indexOf('=');
+    if (i <= 0) continue;
+    const key = pair.slice(0, i).trim().toLowerCase();
+    const value = pair.slice(i + 1).trim();
+    const list = LIST_KEYS.has(key) ? value.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    if (key === 'sources' && list.length) config.sources = list.map((x) => x.toLowerCase());
+    else if (key === 'catalogs' && list.length) config.catalogs = list;
+    else if (key === 'qualityfilter') config.qualityFilter = list.filter((x): x is QualityGroup => (QUALITY_GROUPS as readonly string[]).includes(x));
+    else if (key === 'sort' && (SORTS as readonly string[]).includes(value)) config.sort = value as SortMode;
+    else if (key === 'realdebrid' && value) config.realdebrid = value;
+  }
+  return config;
+}
+
+/** Looks like a config segment rather than a route name ("manifest.json", "catalog", …). */
+export function isConfigSegment(segment: string): boolean {
+  return segment.includes('=');
+}
+
+export function serializeConfig(config: AddonConfig, all: { sources: string[]; catalogs: string[] }): string {
+  const parts: string[] = [];
+  if (config.sources && !sameSet(config.sources, all.sources)) parts.push(`sources=${config.sources.join(',')}`);
+  if (config.catalogs && !sameSet(config.catalogs, all.catalogs)) parts.push(`catalogs=${config.catalogs.length ? config.catalogs.join(',') : 'none'}`);
+  if (config.qualityFilter.length) parts.push(`qualityfilter=${config.qualityFilter.join(',')}`);
+  if (config.sort !== 'source') parts.push(`sort=${config.sort}`);
+  if (config.realdebrid) parts.push(`realdebrid=${config.realdebrid}`);
+  return parts.join('|');
+}
+
+function sameSet(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+export function qualityGroup(quality?: string, title?: string): QualityGroup {
+  const text = `${quality ?? ''} ${title ?? ''}`.toLowerCase();
+  if (/2160p|\b4k\b|uhd/.test(text)) return '2160p';
+  if (/1080p|1440p|full\s*hd|fhd/.test(text)) return '1080p';
+  if (/720p|\bhd\b/.test(text)) return '720p';
+  if (/(480|360|240)p|\bsd\b/.test(text)) return '480p';
+  return 'unknown';
+}
+
+export function qualityRank(group: QualityGroup): number {
+  return group === 'unknown' ? QUALITY_GROUPS.length : QUALITY_GROUPS.indexOf(group);
+}

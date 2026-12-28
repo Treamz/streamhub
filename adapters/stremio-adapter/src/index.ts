@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import fetch from 'node-fetch';
+import { isConfigSegment, parseConfig, qualityGroup, qualityRank, type AddonConfig } from './config.js';
+import { renderConfigurePage } from './configure-page.js';
 
 const PORT = Number(process.env.PORT ?? 7000);
 const CORE_URL = process.env.CORE_URL ?? 'http://core:8080';
@@ -32,7 +34,7 @@ const manifest = {
   id: ADDON_ID,
   version: '0.1.0',
   name: ADDON_NAME,
-  description: 'StreamHub canonical to Stremio adapter',
+  description: 'Українські озвучки (AnimeON, UAKino, UAFlix та інші), HDRezka і Kodik в одному аддоні.',
   logo: LOGO,
   resources: ['catalog', 'stream'] as Array<string | { name: string; types: string[]; idPrefixes: string[] }>,
   types: ['movie', 'series'],
@@ -40,27 +42,13 @@ const manifest = {
     { id: 'streamhub-any', type: 'movie', name: 'StreamHub Movies', extra: [{ name: 'search', isRequired: true }] },
     { id: 'streamhub-any', type: 'series', name: 'StreamHub Series', extra: [{ name: 'search', isRequired: true }] },
   ] as Array<{ id: string; type: string; name: string; extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }> }>,
-  behaviorHints: { configurable: true },
-  config: [
-    {
-      key: 'debridProvider',
-      title: 'Debrid provider',
-      type: 'select',
-      options: ['none', 'realdebrid'],
-      default: 'none',
-      required: false,
-    },
-    {
-      key: 'debridToken',
-      title: 'Debrid API token',
-      type: 'text',
-      required: false,
-    },
-  ],
+  // Stremio opens {addon}/configure for the gear button; the settings live in the URL.
+  behaviorHints: { configurable: true, configurationRequired: false },
 };
 
 interface CoreCatalogs {
   catalogs?: Array<{ id: string; type: string; name: string; extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }> }>;
+  providers?: Array<{ id: string; name: string; sources: Array<{ id: string; name: string; description?: string; anime?: boolean }> }>;
   metaIdPrefixes?: string[];
   streamIdPrefixes?: string[];
 }
@@ -82,16 +70,23 @@ async function loadCoreCatalogs(): Promise<CoreCatalogs> {
   }
 }
 
-async function buildManifest() {
+async function buildManifest(config: AddonConfig) {
   const core = await loadCoreCatalogs();
   const metaPrefixes = core.metaIdPrefixes ?? [];
   const streamPrefixes = ['tt', ...(core.streamIdPrefixes ?? [])];
+  const catalogs = [
+    ...(core.catalogs ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, extra: c.extra ?? [] })),
+    ...manifest.catalogs,
+  ].filter((c) => !config.catalogs || config.catalogs.includes(c.id));
+  const allSources = (core.providers ?? []).flatMap((p) => p.sources);
+  const picked = config.sources ? allSources.filter((x) => config.sources!.includes(x.id)) : allSources;
+  const customised = Boolean(config.sources || config.catalogs || config.qualityFilter.length || config.sort !== 'source');
   return {
     ...manifest,
-    catalogs: [
-      ...(core.catalogs ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, extra: c.extra ?? [] })),
-      ...manifest.catalogs,
-    ],
+    description: picked.length
+      ? `Джерела: ${picked.map((x) => x.name).join(', ')}.${customised ? '' : ' Налаштуйте джерела, каталоги й якість на сторінці налаштувань.'}`
+      : manifest.description,
+    catalogs,
     resources: [
       'catalog',
       ...(metaPrefixes.length ? [{ name: 'meta', types: ['movie', 'series'], idPrefixes: metaPrefixes }] : []),
@@ -101,7 +96,38 @@ async function buildManifest() {
   };
 }
 
-fastify.get('/manifest.json', async () => buildManifest());
+/** Registers a route both bare and under a /{config} prefix, handing the parsed config in. */
+function route(path: string, handler: (request: any, reply: any, config: AddonConfig) => Promise<unknown>) {
+  fastify.get(path, (request, reply) => handler(request, reply, parseConfig()));
+  fastify.get(`/:config${path}`, (request, reply) => {
+    const segment = (request.params as { config: string }).config;
+    if (!isConfigSegment(segment)) return reply.code(404).send({ err: 'not found' });
+    return handler(request, reply, parseConfig(segment));
+  });
+}
+
+route('/manifest.json', async (_request, _reply, config) => buildManifest(config));
+
+async function configurePage(_request: any, reply: any, config: AddonConfig) {
+  const core = await loadCoreCatalogs();
+  const html = renderConfigurePage({
+    name: ADDON_NAME,
+    version: manifest.version,
+    logo: LOGO || undefined,
+    providers: core.providers ?? [],
+    catalogs: [...(core.catalogs ?? []), ...manifest.catalogs].map((c) => ({
+      id: c.id,
+      type: c.type,
+      name: c.name,
+      search: (c.extra ?? []).some((e) => e.name === 'search' && e.isRequired),
+    })).filter((c, i, list) => list.findIndex((x) => x.id === c.id && x.type === c.type) === i),
+    config,
+  });
+  return reply.type('text/html; charset=utf-8').send(html);
+}
+
+route('/configure', configurePage);
+fastify.get('/', async (_request, reply) => reply.redirect('/configure'));
 
 fastify.get('/stremio/configure', async (request, reply) => {
   const query = request.query as Record<string, string | undefined>;
@@ -180,10 +206,11 @@ function toMeta(item: CanonicalCard, type: string) {
   };
 }
 
-async function handleCatalog(type: string, id: string, extra: Record<string, string>) {
+async function handleCatalog(type: string, id: string, extra: Record<string, string>, config: AddonConfig) {
+  if (config.catalogs && !config.catalogs.includes(id)) return { metas: [] };
   if (id === 'streamhub-any') {
     if (!extra.search) return { metas: [] };
-    const items = (await queryCoreItems({ query: extra.search, type, year: extra.year ? Number(extra.year) : undefined })) as CanonicalCard[];
+    const items = (await queryCoreItems({ query: extra.search, type, year: extra.year ? Number(extra.year) : undefined, sources: config.sources })) as CanonicalCard[];
     // Only titles with an IMDb id: Stremio asks for streams by the meta id, and providers' own
     // ids (rezka page URLs, Kodik ids) resolve nowhere. Several providers may list the same title.
     const seen = new Set<string>();
@@ -219,17 +246,17 @@ async function handleCatalog(type: string, id: string, extra: Record<string, str
   return { metas: (data.items ?? []).map((item) => toMeta(item, type)), cacheMaxAge: 900 };
 }
 
-fastify.get('/catalog/:type/:id.json', async (request) => {
+route('/catalog/:type/:id.json', async (request, _reply, config) => {
   const { type, id } = request.params as { type: string; id: string };
-  return handleCatalog(type, id, request.query as Record<string, string>);
+  return handleCatalog(type, id, request.query as Record<string, string>, config);
 });
 
-fastify.get('/catalog/:type/:id/:extra.json', async (request) => {
+route('/catalog/:type/:id/:extra.json', async (request, _reply, config) => {
   const { type, id, extra } = request.params as { type: string; id: string; extra: string };
-  return handleCatalog(type, id, { ...(request.query as Record<string, string>), ...parseExtra(extra) });
+  return handleCatalog(type, id, { ...(request.query as Record<string, string>), ...parseExtra(extra) }, config);
 });
 
-fastify.get('/meta/:type/:id.json', async (request) => {
+route('/meta/:type/:id.json', async (request) => {
   const { type, id } = request.params as { type: string; id: string };
   const res = await fetch(`${CORE_URL}/meta`, {
     method: 'POST',
@@ -241,13 +268,14 @@ fastify.get('/meta/:type/:id.json', async (request) => {
   return data.meta ? { meta: toMeta(data.meta, type), cacheMaxAge: 3600 } : { meta: null };
 });
 
-fastify.get('/stream/:type/:id.json', async (request, reply) => {
+route('/stream/:type/:id.json', async (request, _reply, config) => {
   const { id, type } = request.params as { id: string; type: string };
   const query = request.query as Record<string, string | undefined>;
   const season = query.season ? Number(query.season) : undefined;
   const episode = query.episode ? Number(query.episode) : undefined;
-  const debridProvider = (query.debridProvider ?? 'none').toLowerCase();
-  const debridToken = query.debridToken;
+  // Debrid: the config segment, or the older ?debridProvider=&debridToken= query.
+  const debridToken = config.realdebrid ?? query.debridToken;
+  const debridProvider = config.realdebrid ? 'realdebrid' : (query.debridProvider ?? 'none').toLowerCase();
 
   // Stremio passes series ids as `tt123:1:2`; the season/episode may also arrive as query params.
   const [baseId, idSeason, idEpisode] = id.split(':');
@@ -256,10 +284,9 @@ fastify.get('/stream/:type/:id.json', async (request, reply) => {
   const imdb = baseId.startsWith('tt') ? baseId : undefined;
   // Anything else (animeon:…, kitsu:…) is a provider's own id; Core routes it by prefix.
   const streams = imdb
-    ? await queryCoreStreams({ imdb, type, season: seasonNumber, episode: episodeNumber })
-    : await queryCoreStreams({ id, type });
-  void reply;
-  const processed = await maybeDebridStreams(streams, debridProvider, debridToken, request.log);
+    ? await queryCoreStreams({ imdb, type, season: seasonNumber, episode: episodeNumber, sources: config.sources })
+    : await queryCoreStreams({ id, type, sources: config.sources });
+  const processed = await maybeDebridStreams(arrange(streams, config), debridProvider, debridToken, request.log);
 
   return {
     streams: processed.map((stream) => ({
@@ -273,7 +300,16 @@ fastify.get('/stream/:type/:id.json', async (request, reply) => {
   };
 });
 
-async function queryCoreItems(payload: { query?: string; imdb?: string; imdbId?: string; type?: string; season?: number; episode?: number; year?: number }) {
+/** The user's quality filter and order; the order otherwise stays as Core returned it. */
+function arrange(streams: CanonicalStream[], config: AddonConfig): CanonicalStream[] {
+  const rows = streams
+    .map((stream, index) => ({ stream, index, group: qualityGroup(stream.quality, stream.title) }))
+    .filter((row) => !config.qualityFilter.includes(row.group));
+  if (config.sort === 'quality') rows.sort((a, b) => qualityRank(a.group) - qualityRank(b.group) || a.index - b.index);
+  return rows.map((row) => row.stream);
+}
+
+async function queryCoreItems(payload: { query?: string; imdb?: string; imdbId?: string; type?: string; season?: number; episode?: number; year?: number; sources?: string[] }) {
   const response = await fetch(`${CORE_URL}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -286,7 +322,7 @@ async function queryCoreItems(payload: { query?: string; imdb?: string; imdbId?:
   return data.items ?? [];
 }
 
-async function queryCoreStreams(payload: { query?: string; imdb?: string; imdbId?: string; id?: string; type?: string; season?: number; episode?: number; year?: number }) {
+async function queryCoreStreams(payload: { query?: string; imdb?: string; imdbId?: string; id?: string; type?: string; season?: number; episode?: number; year?: number; sources?: string[] }) {
   const response = await fetch(`${CORE_URL}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

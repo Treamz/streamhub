@@ -63,6 +63,13 @@ const fastify = Fastify({ logger: true });
 
 fastify.get('/health', async () => ({ status: 'ok' }));
 
+// Capabilities for Core: no catalogs, one source users can switch on or off.
+fastify.get('/catalogs', async () => ({
+  catalogs: [],
+  provider: { id: 'kodik', name: 'Kodik' },
+  sources: [{ id: 'kodik', name: 'Kodik', description: 'Аниме, фильмы и сериалы, русская озвучка' }],
+}));
+
 fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
   const { query, imdb, kinopoisk, season, episode, year, limit = 10 } = request.body ?? {};
 

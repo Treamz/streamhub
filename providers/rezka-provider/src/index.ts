@@ -74,6 +74,13 @@ const fastify = Fastify({ logger: true });
 
 fastify.get('/health', async () => ({ status: 'ok' }));
 
+// Capabilities for Core: no catalogs, one source users can switch on or off.
+fastify.get('/catalogs', async () => ({
+  catalogs: [],
+  provider: { id: 'rezka', name: 'HDRezka' },
+  sources: [{ id: 'rezka', name: 'HDRezka', description: 'Фильмы и сериалы, русская озвучка' }],
+}));
+
 function viaProxy(url: string): string {
   return PUBLIC_URL ? `${PUBLIC_URL}/hls?u=${encodeURIComponent(url)}` : url;
 }

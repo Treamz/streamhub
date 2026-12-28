@@ -14,6 +14,8 @@ interface QueryRequest {
   limit?: number;
   /** A provider's own id (e.g. `animeon:1525:3`), routed to the provider that declared its prefix. */
   id?: string;
+  /** Source ids to use (as providers declare them in /catalogs); unset = every provider. */
+  sources?: string[];
 }
 
 interface Stream {
@@ -90,6 +92,7 @@ fastify.post<{ Body: QueryRequest }>('/query', {
         episode: { type: 'integer' },
         limit: { type: 'integer', minimum: 1, maximum: 50 },
         id: { type: 'string' },
+        sources: { type: 'array', items: { type: 'string' } },
       },
       additionalProperties: false,
     },
@@ -159,9 +162,20 @@ fastify.post<{ Body: QueryRequest }>('/query', {
   };
 
   // A provider-native id only goes to the providers that declared its prefix.
-  const targets = payload.id && !imdbNormalized && !payload.query
+  let targets = payload.id && !imdbNormalized && !payload.query
     ? (await providersFor('stream', payload.id)).map((p) => p.endpoint)
     : PROVIDER_ENDPOINTS;
+  // A source list keeps the providers that declared one of those sources and gives each its own part.
+  const sourcesFor = new Map<string, string[]>();
+  if (payload.sources) {
+    const caps = await loadRegistry();
+    targets = targets.filter((endpoint) => {
+      const p = caps.find((c) => c.endpoint === endpoint);
+      const own = (p?.sources ?? []).map((x) => x.id).filter((id) => payload.sources!.includes(id));
+      if (own.length) sourcesFor.set(endpoint, own);
+      return own.length > 0;
+    });
+  }
 
   const providerResults = await Promise.all(
     targets.map(async (endpoint) => {
@@ -172,7 +186,7 @@ fastify.post<{ Body: QueryRequest }>('/query', {
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(normalizedPayload),
+          body: JSON.stringify(sourcesFor.has(endpoint) ? { ...normalizedPayload, sources: sourcesFor.get(endpoint) } : normalizedPayload),
           signal: controller.signal,
         });
 
@@ -234,12 +248,21 @@ interface CatalogDef {
   extra?: CatalogExtra[];
 }
 
+interface SourceDef {
+  id: string;
+  name: string;
+  description?: string;
+  anime?: boolean;
+}
+
 interface ProviderCapabilities {
   endpoint: string;
   base: string;
+  provider: { id: string; name: string };
   catalogs: CatalogDef[];
   meta: string[];
   stream: string[];
+  sources: SourceDef[];
 }
 
 const REGISTRY_TTL_MS = 10 * 60 * 1000;
@@ -276,10 +299,19 @@ async function loadRegistry(): Promise<ProviderCapabilities[]> {
     const rows = await Promise.all(PROVIDER_ENDPOINTS.map(async (endpoint) => {
       const base = baseOf(endpoint);
       try {
-        const caps = await fetchJson<{ catalogs?: CatalogDef[]; meta?: { idPrefixes?: string[] }; stream?: { idPrefixes?: string[] } }>(`${base}/catalogs`, {}, 4000);
+        const caps = await fetchJson<{
+          catalogs?: CatalogDef[];
+          meta?: { idPrefixes?: string[] };
+          stream?: { idPrefixes?: string[] };
+          provider?: { id: string; name: string };
+          sources?: SourceDef[];
+        }>(`${base}/catalogs`, {}, 4000);
+        const fallbackId = new URL(base).hostname.replace(/-provider$/, '');
         return {
           endpoint,
           base,
+          provider: caps.provider ?? { id: fallbackId, name: fallbackId },
+          sources: caps.sources ?? [],
           catalogs: caps.catalogs ?? [],
           meta: caps.meta?.idPrefixes ?? [],
           stream: caps.stream?.idPrefixes ?? [],
@@ -315,6 +347,7 @@ fastify.get('/catalogs', {
         properties: {
           catalogs: { type: 'array', items: looseObject },
           metaIdPrefixes: { type: 'array', items: { type: 'string' } },
+          providers: { type: 'array', items: looseObject },
           streamIdPrefixes: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -335,6 +368,8 @@ fastify.get('/catalogs', {
   const uniq = (xs: string[]) => [...new Set(xs)];
   return {
     catalogs,
+    // What a configuration page can offer: each provider with the sources it can switch.
+    providers: list.map((p) => ({ id: p.provider.id, name: p.provider.name, sources: p.sources })),
     metaIdPrefixes: uniq(list.flatMap((p) => p.meta)),
     streamIdPrefixes: uniq(list.flatMap((p) => p.stream)),
   };

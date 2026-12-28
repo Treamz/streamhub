@@ -37,6 +37,26 @@ const engine = require(path.join(vendorDir, 'stremio', 'server.js')) as {
   getMeta: (ref: EngineRef) => Promise<EngineMeta>;
 };
 
+// online.js is the engine's own copy (same require cache as server.js): its source list.
+const ua = require(path.join(vendorDir, 'online.js')) as {
+  SOURCES: Array<{ id: string; name: string; anime?: boolean; descr?: string }>;
+};
+const SOURCE_IDS = ua.SOURCES.map((x) => x.id);
+const ENV_SOURCES = SOURCES.split(/[,|\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => SOURCE_IDS.includes(x));
+
+/** Engine config segment for a request: the asked sources (within LAMPA_UA_SOURCES), or none for all. */
+function segmentFor(asked?: string[]): string | null {
+  const base = ENV_SOURCES.length ? ENV_SOURCES : SOURCE_IDS;
+  if (!asked) return ENV_SOURCES.length ? ENV_SOURCES.join(',') : '';
+  const list = base.filter((x) => asked.includes(x));
+  if (!list.length) return null; // nothing of ours was asked for
+  return list.length === SOURCE_IDS.length ? '' : list.join(',');
+}
+
+function streamPath(segment: string, type: string, id: string): string {
+  return `${segment ? '/' + encodeURIComponent(segment) : ''}/stream/${type}/${encodeURIComponent(id)}.json`;
+}
+
 interface EngineRef {
   kind: string;
   id: string;
@@ -61,6 +81,7 @@ interface QueryRequest {
   season?: number;
   episode?: number;
   id?: string;
+  sources?: string[];
 }
 
 interface StremioStream {
@@ -104,7 +125,9 @@ fastify.get<{ Params: { token: string } }>('/play/:token', async (request, reply
 
 fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
   const body = request.body ?? {};
-  if (body.id && /^(animeon|kitsu):/.test(body.id)) return nativeStreams(body.id, body.type);
+  const segment = segmentFor(body.sources);
+  if (segment === null) return { items: [], streams: [] };
+  if (body.id && /^(animeon|kitsu):/.test(body.id)) return nativeStreams(body.id, body.type, segment);
   const imdb = body.imdb ?? body.imdbId;
   if (!imdb || !/^tt\d+$/.test(imdb)) {
     // The engine finds streams from a card (IMDb → names, year, type). A bare title is turned
@@ -125,7 +148,7 @@ fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
 
   try {
     const [res, meta] = await Promise.all([
-      engineGet(`${SOURCES ? '/' + encodeURIComponent(SOURCES) : ''}/stream/${type}/${encodeURIComponent(id)}.json`),
+      engineGet(streamPath(segment, type, id)),
       metaFor(type, id),
     ]);
     const data = JSON.parse(res.body || '{}') as { streams?: StremioStream[] };
@@ -193,6 +216,10 @@ fastify.get('/catalogs', async () => {
     meta: { idPrefixes: prefixesOf(manifest, 'meta') },
     // IMDb ids already come through the ordinary /query; only the native ones are announced.
     stream: { idPrefixes: prefixesOf(manifest, 'stream').filter((x) => x !== 'tt') },
+    provider: { id: 'lampa-ua', name: 'Українські джерела' },
+    sources: ua.SOURCES
+      .filter((x) => !ENV_SOURCES.length || ENV_SOURCES.includes(x.id))
+      .map((x) => ({ id: x.id, name: x.name, description: x.descr ?? '', ...(x.anime ? { anime: true } : {}) })),
   };
 });
 
@@ -247,10 +274,10 @@ fastify.post<{ Body: { type?: string; id: string } }>('/meta', async (request) =
   };
 });
 
-async function nativeStreams(id: string, wanted?: string) {
+async function nativeStreams(id: string, wanted: string | undefined, segment: string) {
   // animeon:{id}:{ep} and kitsu:{id}:{ep} are episodes; a bare id is a film.
   const type = wanted === 'movie' || wanted === 'series' ? wanted : id.split(':').length > 2 ? 'series' : 'movie';
-  const res = await engineGet(`${SOURCES ? '/' + encodeURIComponent(SOURCES) : ''}/stream/${type}/${encodeURIComponent(id)}.json`);
+  const res = await engineGet(streamPath(segment, type, id));
   const data = JSON.parse(res.body || '{}') as { streams?: StremioStream[] };
   const streams = (data.streams ?? []).filter((s) => s.url).map((s, index) => toCanonical(s, index));
   return { items: [], streams };
