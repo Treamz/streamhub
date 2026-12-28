@@ -1,62 +1,155 @@
 # StreamHub
 
-Modular backend platform that aggregates video streams from multiple sources and exposes a canonical API. Architecture follows Variant B: a Core API Gateway plus external provider and adapter services running as separate containers.
+StreamHub collects video streams from several sources into one API and serves them to Stremio and Lampa. It covers Ukrainian dubs (AnimeON and eight DLE sites, through the lampa-ua engine), HDRezka and Kodik.
 
-## Layout
-- `core/` — API gateway exposing canonical `/query` endpoint and dispatching to providers.
-- `providers/` — source provider services implementing `/query` and returning canonical Items + Streams.
-- `providers/rezka-provider/` — scraper for rezka (default mirror `https://rezkaproxy.treamz.me`), accepts `query` or direct `href`, optional `year`, extracts streams/subtitles from player config. IMDb-only requests are resolved to a title via Cinemeta; series episodes come from `/ajax/get_cdn_series/`. CDN links are bound to the fetching IP, so with `REZKA_PUBLIC_URL` set they go through the provider's `/hls?u=` route (deploy/docker-compose.vps.yml publishes it as `/rezka/hls`).
-- `providers/eneyida-provider/` — scraper for eneyida (`https://eneyida.tv`), accepts `query`/`imdb` or `href`, optional `year`, extracts streams from common player tags and PlayerJS configs (Ashdi/hdvb). Not wired by default: lampa-ua-provider covers this site.
-- `providers/uaflix-provider/` — scraper for uafix/uaflix (`https://uafix.net`), accepts `query`/`imdb` or `href`, optional `year`, parses iframe players (Ashdi/m3u8), supports `season`/`episode` when JSON present. Not wired by default: lampa-ua-provider covers this site.
-- `providers/kodik-provider/` — Kodik API client (requires `KODIK_TOKEN`, optional `KODIK_API_URL`), accepts imdb/kinopoisk/title, optional `year`, returns episodes when available.
-- `providers/uaserial-provider/` — scraper for UASerial (`https://uaserial.tv`), accepts `query`/`imdb` or `href`, optional `year`, supports season/episode and multiple voices (PlayerJS/hdvb embeds). Not wired by default: lampa-ua-provider covers this site.
-- `providers/miruro-provider/` — scraper for Miruro (`https://miruro.cx`) anime catalogue, accepts `query`, `imdb` or a miruro `href`, optional `season`/`episode`; resolves HLS per provider and serves them through its own `/proxy` so Stremio and Lampa can play them.
-- `providers/lampa-ua-provider/` — Ukrainian sources from lampa-ua (AnimeON, UAKino, UASerials, UAFlix, Eneyida, UAFilm, Kinotron, AniTube, AnimeUA), the lampa-ua engine run as is; `imdb` + `season`/`episode`.
-- `adapters/` — client-facing adapters.
-- `adapters/stremio-adapter/` — Stremio addon that proxies requests to the core; supports per-user debrid (Real-Debrid) via manifest config and `/stremio/configure` helper endpoint.
-- `adapters/lampa-adapter/` — serves Lampa plugin JS (`/plugin.js`) and `/streams`; см. подробности в [lampa-adapter.md](lampa-adapter.md).
-- Compose files: `docker-compose.yml` (baseline), `docker-compose.prod.yml` (Traefik + HTTPS subdomains), `docker-compose.dev.yml` (bind mounts + nodemon for live dev).
+A Core API gateway fans every request out to source providers and merges their canonical answers. Client adapters only translate Core's data for their platform. Every part runs as its own container.
 
-## Public instance
-- Stremio: https://streamhub.treamz.me/manifest.json
-- Lampa: https://streamhub.treamz.me/plugin.js (or `/online_mod.js`)
-- VPS stack: `deploy/docker-compose.vps.yml`, `STREAMHUB_VPS=root@<ip> deploy/deploy.sh`; the domain is the Cloudflare Worker in `deploy/worker/`.
-
-## Quickstart
-1. Install Node.js >= 20.
-2. From the repo root run `npm install` to install dev tooling (lint/test tasks).
-3. Start baseline stack: `docker compose up --build`.
-4. Dev hot reload: `docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider kodik-provider miruro-provider lampa-ua-provider`.
-5. Prod with subdomains/HTTPS (Traefik): set `CORE_HOST`, `STREMIO_HOST`, `LAMPA_HOST`, `ACME_EMAIL`, then `docker compose -f docker-compose.prod.yml up -d --build`.
-6. Query the core: `curl -X POST http://localhost:8080/query -d '{"query":"Matrix"}' -H 'Content-Type: application/json'`.
-7. Open Swagger UI: http://localhost:8080/docs
-8. Lampa plugin URL: http://localhost:7011/plugin.js
-9. Lampa online_mod-compatible: http://localhost:7011/online_mod.js
-10. Stremio manifest: http://localhost:7010/manifest.json
-11. Stremio configure helper: http://localhost:7010/stremio/configure?debridProvider=realdebrid&debridToken=TOKEN
-12. Miruro provider health: http://localhost:4700/health
-13. lampa-ua provider health (AnimeON + eight UA DLE sites from lampa-ua): http://localhost:4900/health — see `providers/lampa-ua-provider/README.md` (`UA_PROXY_URL` for geo-locked sites)
-
-## Canonical QueryRequest
-```json
-{
-  "query": "Matrix",
-  "imdb": "tt0133093",
-  "imdbId": "tt0133093",
-  "type": "movie|series|any",
-  "year": 1999,
-  "season": 1,
-  "episode": 2,
-  "limit": 10
-}
+```
+Stremio ─┐                        ┌─ lampa-ua-provider  (AnimeON, UAKino, UASerials, UAFlix,
+         ├─ adapters ─► core ─────┤                       Eneyida, UAFilm, Kinotron, AniTube, AnimeUA)
+Lampa  ──┘   (transform)  (fan-out)├─ rezka-provider     (HDRezka)
+                                  └─ kodik-provider     (Kodik API)
 ```
 
-- `year` is an optional hint and providers filter results when present.
-- `season`/`episode` indicate series context; providers should fetch matching episode streams when available.
+## Use it
+
+The public instance is at **https://streamhub.treamz.me**.
+
+### Stremio
+- Install: `https://streamhub.treamz.me/manifest.json`. In Stremio go to Add-ons, paste the link and press Install, or open `stremio://streamhub.treamz.me/manifest.json`.
+- Settings: https://streamhub.treamz.me/configure (the gear on the installed addon opens the same page). You can choose:
+  - which sources to query;
+  - which catalogs to show;
+  - which qualities to hide;
+  - the sort order (by source, or by quality).
+  The page builds a personal install link.
+- What you get:
+  - AnimeON catalogs on the board: «Нові серії», «Популярне», «Онгоїнги», «Найкраще», «Фільми», with genres and paging;
+  - search over AnimeON and over IMDb titles (TMDB);
+  - AnimeON cards with episodes;
+  - streams for any IMDb title (`tt…`) and for `animeon:` / `kitsu:` ids.
+- After the manifest changes (new catalogs, new settings), reinstall the addon. Stremio keeps the manifest it was installed with.
+
+### Lampa
+- Settings → Extensions → Add plugin, then `https://streamhub.treamz.me/online_mod.js`.
+- The movie or series card gets an «Онлайн» button. A film shows its streams. A series shows seasons, then episodes, then streams.
+- `/plugin.js` is the older minimal plugin without seasons. lampa-ua's own plugin (`online.js`, the «Українські джерела» button) is a separate product and can be installed alongside.
+
+## Components
+
+### Core (`core/`)
+Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, `GET /health`, Swagger at `/docs`.
+- Providers come from env `PROVIDERS` (their `/query` URLs, comma-separated).
+- Each provider gets an 8 s timeout. A provider that fails is reported in `providerErrors`, and the rest of the answer is still returned.
+
+### Providers (`providers/`)
+
+| Provider | Port | Sources | Notes |
+|---|---|---|---|
+| `lampa-ua-provider` | 4900 | AnimeON, UAKino, UASerials, UAFlix, Eneyida, UAFilm, Kinotron, AniTube, AnimeUA | Runs the lampa-ua engine as is (see below) |
+| `rezka-provider` | 4100 | HDRezka | Scraper, with an HLS route for IP-bound CDN links |
+| `kodik-provider` | 4400 | Kodik | Kodik API (`KODIK_TOKEN`) |
+| `miruro-provider` | 4700 | Miruro | Anime, English. Not deployed on the VPS: its `/proxy` links point at the internal host |
+| `sample-provider` | 4000 | mock | Development only |
+| `eneyida-` / `uaflix-` / `uaserial-provider` | — | — | Older scrapers. Kept in the repo but not wired: lampa-ua covers these sites |
+
+**lampa-ua-provider.**
+- `vendor/` holds lampa-ua's `online.js` and `stremio/{server,egress,animeon-catalog}.js` unchanged. Fix the engine in lampa-ua, then run `npm run sync && npm run build`.
+- Streams: by IMDb, or by `animeon:` / `kitsu:` id.
+- A bare title query returns TMDB cards with IMDb ids; without `TMDB_API_KEY` it uses Cinemeta.
+- Also serves the AnimeON catalogs and cards.
+- Stream URLs are `{LAMPA_UA_PUBLIC_URL}/play/{token}` (default `https://ua-stremio.treamz.me`), resolved when the player opens them.
+- Env:
+  - `UA_PROXY_URL`: Ukrainian exit for UAKino, UASerials, UAFlix and Eneyida, which refuse other IPs;
+  - `TMDB_API_KEY`;
+  - `LAMPA_UA_SOURCES`;
+  - `LAMPA_UA_PROXY_HEADERS=1`: keeps the engine's `notWebReady` and Ashdi `Referer` hints. They make Stremio route video through its streaming server, which starts slowly.
+- More in [providers/lampa-ua-provider/README.md](providers/lampa-ua-provider/README.md).
+
+**rezka-provider.**
+- IMDb requests are turned into title and year through Cinemeta, because rezka cannot search by IMDb id.
+- Series episodes come from `/ajax/get_cdn_series/`.
+- CDN links only open from the IP that fetched the page. With `REZKA_PUBLIC_URL` set, they go through the provider's `/hls?u=` route; on the VPS it is published as `/rezka/hls`.
+- On the VPS, `REZKA_BASE_URL` is `https://hdrezka.me`. The other mirrors put film pages behind an Anubis anti-bot check.
+
+**kodik-provider.**
+- API at `https://kodik-api.com`. The old `kodikapi.com` is gone.
+- The token is masked in logs.
+- A title search keeps only rows whose title contains the query.
+
+### Adapters (`adapters/`)
+
+**`stremio-adapter`**
+- Manifest, catalogs, meta and streams, all built from Core.
+- Per-user settings work as in Torrentio: every route also works under `/{config}/…`. The config is `key=value|key=value`:
+
+  | Key | Values |
+  |---|---|
+  | `sources` | Source ids, e.g. `animeon,uakino,rezka` (default: all) |
+  | `catalogs` | Catalog ids, or `none` (default: all) |
+  | `qualityfilter` | Qualities to hide: `2160p`, `1080p`, `720p`, `480p`, `unknown` |
+  | `sort` | `source` (default) or `quality` |
+  | `realdebrid` | A key, for magnet links |
+
+  Example: `https://streamhub.treamz.me/sources=uakino,rezka|sort=quality/manifest.json`.
+- The settings page is `/configure`.
+
+**`lampa-adapter`**
+- Serves `/plugin.js`, `/online_mod.js` and `/streams?imdb=&query=&season=&episode=`. See [lampa-adapter.md](lampa-adapter.md).
+
+## Canonical API
+
+The full contract is in [AGENTS.md](AGENTS.md). In short:
+
+```json
+// POST /query
+{ "imdb": "tt0133093", "type": "movie|series|any", "year": 1999, "season": 1, "episode": 2,
+  "query": "Matrix", "id": "animeon:1525:3", "sources": ["uakino", "rezka"], "limit": 10 }
+// →
+{ "items": [{ "id", "title", "type", "year", "imdb", "poster", "overview" }],
+  "streams": [{ "id", "title", "url", "quality", "source", "subtitles", "behaviorHints" }],
+  "providerErrors": { "<provider url>": "error" } }
+```
+
+- `id` is a provider's own id. Core sends it only to the providers that declared its prefix.
+- `sources` limits the request to the providers that declared those sources.
+- Optional provider routes: `GET /catalogs` (catalogs, id prefixes, provider name, switchable sources), `POST /catalog`, `POST /meta`. Core discovers them and skips providers that answer 404.
+
+## Run locally
+
+Requires Node.js 20 or newer (lampa-ua-provider uses Node 22 in Docker) and Docker Compose v2.
+
+```bash
+docker compose up --build                     # baseline stack
+docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter \
+  rezka-provider kodik-provider miruro-provider lampa-ua-provider   # live reload
+```
+
+`.env` in the repo root (not committed) is for `KODIK_TOKEN`, `UA_PROXY_URL`, `TMDB_API_KEY`.
+
+| URL | What |
+|---|---|
+| http://localhost:8080/docs | Core Swagger |
+| http://localhost:7010/configure | Stremio settings page |
+| http://localhost:7010/manifest.json | Stremio manifest |
+| http://localhost:7011/online_mod.js | Lampa plugin |
+| http://localhost:4900/health | lampa-ua provider (engine version, TMDB, UA exit) |
+
+Ask Core directly:
+
+```bash
+curl -s -X POST localhost:8080/query -H 'Content-Type: application/json' \
+  -d '{"imdb":"tt0388629","type":"series","season":1,"episode":1}'
+```
+
+## Deploy
+
+- **VPS:** `deploy/docker-compose.vps.yml` runs behind the Traefik that already serves that host (network `addon_torrentio-network`, resolver `letsencrypt`). `STREAMHUB_VPS=root@<ip> deploy/deploy.sh` ships the committed `HEAD` to `/opt/streamhub` and rebuilds. Secrets live in `/opt/streamhub/.env`, created by hand: `STREMIO_HOST`, `LAMPA_HOST`, `UA_PROXY_URL`, `TMDB_API_KEY`, `KODIK_TOKEN`, `KODIK_API_URL`.
+- **Domain:** `streamhub.treamz.me` is the Cloudflare Worker in `deploy/worker/`. It sends `/plugin.js`, `/online_mod.js` and `/streams` to the Lampa adapter and everything else to the Stremio adapter. The VPS addresses are Worker secrets `STREMIO_URL` and `LAMPA_URL`. Update it with `cd deploy/worker && npx wrangler deploy`.
+- **Generic prod:** `docker-compose.prod.yml` brings its own Traefik with HTTPS subdomains (`CORE_HOST`, `STREMIO_HOST`, `LAMPA_HOST`, `ACME_EMAIL`), for a host where ports 80 and 443 are free.
 
 ## Roadmap
-- Harden Rezka scraper (mirrors, UA/cookies).
-- Add more providers (torrents, others).
-- Extend adapters (Plex etc.).
-- Auth/rate limiting, tracing, observability.
-- Contract tests between core and providers.
+- Lampa adapter: AnimeON catalogs, source settings, and an IMDb lookup by TMDB id for series cards that carry none.
+- Rezka: a fallback when `hdrezka.me` also goes behind Anubis.
+- Miruro on the VPS (public `/proxy` links).
+- Contract tests between Core and providers; rate limiting and observability.
