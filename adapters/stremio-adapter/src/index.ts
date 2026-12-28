@@ -23,6 +23,8 @@ interface CanonicalStream {
   url: string;
   quality?: string;
   source?: string;
+  subtitles?: { url: string; lang?: string; label?: string }[];
+  behaviorHints?: { notWebReady?: boolean; proxyHeaders?: { request?: Record<string, string> } };
 }
 
 const manifest = {
@@ -120,13 +122,18 @@ fastify.get('/stream/:type/:id.json', async (request, reply) => {
   const episode = query.episode ? Number(query.episode) : undefined;
   const debridProvider = (query.debridProvider ?? 'none').toLowerCase();
   const debridToken = query.debridToken;
-  const imdb = id.startsWith('tt') ? id : undefined;
+
+  // Stremio passes series ids as `tt123:1:2`; the season/episode may also arrive as query params.
+  const [baseId, idSeason, idEpisode] = id.split(':');
+  const seasonNumber = season ?? (idSeason ? Number(idSeason) : undefined);
+  const episodeNumber = episode ?? (idEpisode ? Number(idEpisode) : undefined);
+  const imdb = baseId.startsWith('tt') ? baseId : undefined;
   if (!imdb) {
     reply.code(400);
     return { err: 'Only imdb ids supported (tt...)' };
   }
 
-  const streams = await queryCoreStreams({ imdb, type, season, episode });
+  const streams = await queryCoreStreams({ imdb, type, season: seasonNumber, episode: episodeNumber });
   const processed = await maybeDebridStreams(streams, debridProvider, debridToken, request.log);
 
   return {
@@ -135,6 +142,8 @@ fastify.get('/stream/:type/:id.json', async (request, reply) => {
       title: stream.title,
       url: stream.url,
       description: stream.quality,
+      subtitles: stream.subtitles,
+      behaviorHints: stream.behaviorHints,
     })),
   };
 });

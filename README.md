@@ -6,10 +6,12 @@ Modular backend platform that aggregates video streams from multiple sources and
 - `core/` — API gateway exposing canonical `/query` endpoint and dispatching to providers.
 - `providers/` — source provider services implementing `/query` and returning canonical Items + Streams.
 - `providers/rezka-provider/` — scraper for rezka (default mirror `https://rezkaproxy.treamz.me`), accepts `query` or direct `href`, optional `year`, extracts streams/subtitles from player config.
-- `providers/eneyida-provider/` — scraper for eneyida (`https://eneyida.tv`), accepts `query`/`imdb` or `href`, optional `year`, extracts streams from common player tags and PlayerJS configs (Ashdi/hdvb).
-- `providers/uaflix-provider/` — scraper for uafix/uaflix (`https://uafix.net`), accepts `query`/`imdb` or `href`, optional `year`, parses iframe players (Ashdi/m3u8), supports `season`/`episode` when JSON present.
+- `providers/eneyida-provider/` — scraper for eneyida (`https://eneyida.tv`), accepts `query`/`imdb` or `href`, optional `year`, extracts streams from common player tags and PlayerJS configs (Ashdi/hdvb). Not wired by default: lampa-ua-provider covers this site.
+- `providers/uaflix-provider/` — scraper for uafix/uaflix (`https://uafix.net`), accepts `query`/`imdb` or `href`, optional `year`, parses iframe players (Ashdi/m3u8), supports `season`/`episode` when JSON present. Not wired by default: lampa-ua-provider covers this site.
 - `providers/kodik-provider/` — Kodik API client (requires `KODIK_TOKEN`, optional `KODIK_API_URL`), accepts imdb/kinopoisk/title, optional `year`, returns episodes when available.
-- `providers/uaserial-provider/` — scraper for UASerial (`https://uaserial.tv`), accepts `query`/`imdb` or `href`, optional `year`, supports season/episode and multiple voices (PlayerJS/hdvb embeds).
+- `providers/uaserial-provider/` — scraper for UASerial (`https://uaserial.tv`), accepts `query`/`imdb` or `href`, optional `year`, supports season/episode and multiple voices (PlayerJS/hdvb embeds). Not wired by default: lampa-ua-provider covers this site.
+- `providers/miruro-provider/` — scraper for Miruro (`https://miruro.cx`) anime catalogue, accepts `query`, `imdb` or a miruro `href`, optional `season`/`episode`; resolves HLS per provider and serves them through its own `/proxy` so Stremio and Lampa can play them.
+- `providers/lampa-ua-provider/` — Ukrainian sources from lampa-ua (AnimeON, UAKino, UASerials, UAFlix, Eneyida, UAFilm, Kinotron, AniTube, AnimeUA), the lampa-ua engine run as is; `imdb` + `season`/`episode`.
 - `adapters/` — client-facing adapters.
 - `adapters/stremio-adapter/` — Stremio addon that proxies requests to the core; supports per-user debrid (Real-Debrid) via manifest config and `/stremio/configure` helper endpoint.
 - `adapters/lampa-adapter/` — serves Lampa plugin JS (`/plugin.js`) and `/streams`; см. подробности в [lampa-adapter.md](lampa-adapter.md).
@@ -19,7 +21,7 @@ Modular backend platform that aggregates video streams from multiple sources and
 1. Install Node.js >= 20.
 2. From the repo root run `npm install` to install dev tooling (lint/test tasks).
 3. Start baseline stack: `docker compose up --build`.
-4. Dev hot reload: `docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider eneyida-provider uaflix-provider`.
+4. Dev hot reload: `docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider kodik-provider miruro-provider lampa-ua-provider`.
 5. Prod with subdomains/HTTPS (Traefik): set `CORE_HOST`, `STREMIO_HOST`, `LAMPA_HOST`, `ACME_EMAIL`, then `docker compose -f docker-compose.prod.yml up -d --build`.
 6. Query the core: `curl -X POST http://localhost:8080/query -d '{"query":"Matrix"}' -H 'Content-Type: application/json'`.
 7. Open Swagger UI: http://localhost:8080/docs
@@ -27,8 +29,8 @@ Modular backend platform that aggregates video streams from multiple sources and
 9. Lampa online_mod-compatible: http://localhost:7011/online_mod.js
 10. Stremio manifest: http://localhost:7010/manifest.json
 11. Stremio configure helper: http://localhost:7010/stremio/configure?debridProvider=realdebrid&debridToken=TOKEN
-12. Eneyida provider health: http://localhost:4200/health
-13. UAFlix provider health: http://localhost:4300/health
+12. Miruro provider health: http://localhost:4700/health
+13. lampa-ua provider health (AnimeON + eight UA DLE sites from lampa-ua): http://localhost:4900/health — see `providers/lampa-ua-provider/README.md` (`UA_PROXY_URL` for geo-locked sites)
 
 ## Canonical QueryRequest
 ```json

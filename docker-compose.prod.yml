@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   traefik:
     image: traefik:v3.0
@@ -24,15 +22,13 @@ services:
     build: ./core
     environment:
       - PORT=8080
-      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://eneyida-provider:4200/query,http://uaflix-provider:4300/query,http://kodik-provider:4400/query,http://uaserial-provider:4500/query
+      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://lampa-ua-provider:4900/query
       - NODE_ENV=production
     depends_on:
       - sample-provider
       - rezka-provider
-      - eneyida-provider
-      - uaflix-provider
       - kodik-provider
-      - uaserial-provider
+      - lampa-ua-provider
     labels:
       - traefik.enable=true
       - traefik.http.routers.core.rule=Host(`${CORE_HOST}`)
@@ -60,26 +56,6 @@ services:
       - traefik.enable=false
     restart: unless-stopped
 
-  eneyida-provider:
-    build: ./providers/eneyida-provider
-    environment:
-      - PORT=4200
-      - ENEYIDA_BASE_URL=https://eneyida.tv
-      - NODE_ENV=production
-    labels:
-      - traefik.enable=false
-    restart: unless-stopped
-
-  uaflix-provider:
-    build: ./providers/uaflix-provider
-    environment:
-      - PORT=4300
-      - UAFLIX_BASE_URL=https://uafix.net
-      - NODE_ENV=production
-    labels:
-      - traefik.enable=false
-    restart: unless-stopped
-
   kodik-provider:
     build: ./providers/kodik-provider
     environment:
@@ -91,14 +67,15 @@ services:
       - traefik.enable=false
     restart: unless-stopped
 
-  uaserial-provider:
-    build: ./providers/uaserial-provider
+  lampa-ua-provider:
+    build: ./providers/lampa-ua-provider
     environment:
-      - PORT=4500
-      - UASERIAL_BASE_URL=https://uaserial.tv
+      - PORT=4900
+      - LAMPA_UA_PUBLIC_URL=${LAMPA_UA_PUBLIC_URL:-https://ua-stremio.treamz.me}
+      - UA_PROXY_URL=${UA_PROXY_URL:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - LAMPA_UA_SOURCES=${LAMPA_UA_SOURCES:-}
       - NODE_ENV=production
-    labels:
-      - traefik.enable=false
     restart: unless-stopped
 
   stremio-adapter:

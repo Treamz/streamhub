@@ -20,6 +20,12 @@ interface Stream {
   url: string;
   quality?: string;
   source?: string;
+  subtitles?: { url: string; lang?: string; label?: string }[];
+  behaviorHints?: {
+    notWebReady?: boolean;
+    bingeGroup?: string;
+    proxyHeaders?: { request?: Record<string, string> };
+  };
 }
 
 interface Item {
@@ -39,7 +45,7 @@ interface ProviderResponse {
 }
 
 const PORT = Number(process.env.PORT ?? 8080);
-const PROVIDER_ENDPOINTS = (process.env.PROVIDERS ?? 'http://sample-provider:4000/query,http://rezka-provider:4100/query,http://eneyida-provider:4200/query,http://uaflix-provider:4300/query,http://kodik-provider:4400/query')
+const PROVIDER_ENDPOINTS = (process.env.PROVIDERS ?? 'http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query')
   .split(',')
   .map((url) => url.trim())
   .filter(Boolean);
@@ -113,6 +119,15 @@ fastify.post<{ Body: QueryRequest }>('/query', {
                 url: { type: 'string' },
                 quality: { type: 'string' },
                 source: { type: 'string' },
+                subtitles: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: { url: { type: 'string' }, lang: { type: 'string' }, label: { type: 'string' } },
+                  },
+                },
+                // Players need these (e.g. Ashdi wants its Referer), so the schema must not strip them.
+                behaviorHints: { type: 'object', additionalProperties: true },
               },
             },
           },

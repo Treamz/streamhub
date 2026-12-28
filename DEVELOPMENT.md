@@ -7,7 +7,7 @@
 ## Local quick run (dev stack)
 - Start core + providers + adapters with live reload:
   ```bash
-  docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider eneyida-provider uaflix-provider kodik-provider uaserial-provider
+  docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider kodik-provider miruro-provider lampa-ua-provider
   ```
   - Core swagger: http://localhost:8080/docs
   - Sample `/query`:
@@ -21,17 +21,17 @@
   - Lampa online_mod: http://localhost:7011/online_mod.js
 
 ## Running a single provider in dev
-- Example (uaserial):
+- Example (lampa-ua; `UA_PROXY_URL` in `.env` for the geo-locked sites):
   ```bash
-  docker compose -f docker-compose.dev.yml up uaserial-provider
+  docker compose -f docker-compose.dev.yml up lampa-ua-provider
   ```
   Ports:
   - sample 4000
   - rezka 4100
-  - eneyida 4200
-  - uaflix 4300
   - kodik 4400
-  - uaserial 4500
+  - miruro 4700
+  - filmix 4800
+  - lampa-ua 4900
 
 ## Local node (without Docker)
 - Each service has dev scripts; from service dir run:

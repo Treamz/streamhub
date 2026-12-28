@@ -1,20 +1,17 @@
-version: "3.9"
-
 services:
   core:
     build: ./core
     environment:
       - PORT=8080
-      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://eneyida-provider:4200/query,http://uaflix-provider:4300/query,http://kodik-provider:4400/query,http://uaserial-provider:4500/query
+      - PROVIDERS=http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query
     ports:
       - "8080:8080"
     depends_on:
       - sample-provider
       - rezka-provider
-      - eneyida-provider
-      - uaflix-provider
       - kodik-provider
-      - uaserial-provider
+      - miruro-provider
+      - lampa-ua-provider
 
   sample-provider:
     build: ./providers/sample-provider
@@ -31,28 +28,6 @@ services:
     ports:
       - "4100:4100"
 
-  eneyida-provider:
-    build: ./providers/eneyida-provider
-    environment:
-      - PORT=4200
-      - ENEYIDA_BASE_URL=https://eneyida.tv
-    ports:
-      - "4200:4200"
-    depends_on:
-      - core
-      - rezka-provider
-      - sample-provider
-
-  uaflix-provider:
-    build: ./providers/uaflix-provider
-    environment:
-      - PORT=4300
-      - UAFLIX_BASE_URL=https://uafix.net
-    ports:
-      - "4300:4300"
-    depends_on:
-      - core
-
   kodik-provider:
     build: ./providers/kodik-provider
     environment:
@@ -61,18 +36,25 @@ services:
       - KODIK_TOKEN=${KODIK_TOKEN}
     ports:
       - "4400:4400"
-    depends_on:
-      - core
 
-  uaserial-provider:
-    build: ./providers/uaserial-provider
+  miruro-provider:
+    build: ./providers/miruro-provider
     environment:
-      - PORT=4500
-      - UASERIAL_BASE_URL=https://uaserial.tv
+      - PORT=4700
+      - MIRURO_BASE_URL=https://miruro.cx
     ports:
-      - "4500:4500"
-    depends_on:
-      - core
+      - "4700:4700"
+
+  lampa-ua-provider:
+    build: ./providers/lampa-ua-provider
+    environment:
+      - PORT=4900
+      - LAMPA_UA_PUBLIC_URL=${LAMPA_UA_PUBLIC_URL:-https://ua-stremio.treamz.me}
+      - UA_PROXY_URL=${UA_PROXY_URL:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - LAMPA_UA_SOURCES=${LAMPA_UA_SOURCES:-}
+    ports:
+      - "4900:4900"
 
   stremio-adapter:
     build: ./adapters/stremio-adapter
