@@ -8,7 +8,7 @@ You are an autonomous coding agent working on **StreamHub**.
   - Swagger/OpenAPI available at `/docs` (also `/docs/json`).
 - Providers (source modules, no public endpoints):
   - `providers/sample-provider/` — mock data for Matrix/John Wick, `POST /query`, health `/health`.
-  - `providers/rezka-provider/` — scrapes rezka (default mirror `https://rezkaproxy.treamz.me`). Env: `REZKA_BASE_URL`, `REZKA_USER_AGENT`. Streams parsed from player config. IMDb-only requests are resolved to a title via Cinemeta; series episodes come from `/ajax/get_cdn_series/`. CDN links are bound to the fetching IP, so with `REZKA_PUBLIC_URL` set they go through the provider's `/hls?u=` route (deploy/docker-compose.vps.yml publishes it as `/rezka/hls`).
+  - `providers/rezka-provider/` — scrapes rezka (default mirror `https://rezkaproxy.treamz.me`). Env: `REZKA_BASE_URL`, `REZKA_USER_AGENT`. Streams parsed from player config. IMDb-only requests are resolved to a title via Cinemeta; series episodes come from `/ajax/get_cdn_series/`. Premium voices (`b-prem_translator`), premium qualities (`pjs-prem-quality`, "1080p Ultra") and the one-minute "go Premium" clip (`zrkms.mp4`, or a playlist under 3 min) are skipped: the first free voice is fetched instead (`get_movie` / `get_stream`). CDN links are bound to the fetching IP, so with `REZKA_PUBLIC_URL` set they go through the provider's `/hls?u=` route (deploy/docker-compose.vps.yml publishes it as `/rezka/hls`).
   - `providers/eneyida-provider/` — scraper for eneyida (default `https://eneyida.tv`). Env: `ENEYIDA_BASE_URL`, `ENEYIDA_USER_AGENT`. Tries search + detail, extracts streams from common player patterns. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
   - `providers/uaflix-provider/` — scraper for uafix/uaflix (default `https://uafix.net`). Env: `UAFLIX_BASE_URL`, `UAFLIX_USER_AGENT`. Parses search, iframes (Ashdi/m3u8), supports season/episode when JSON is present. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
   - `providers/uaserial-provider/` — scraper for UASerial (default `https://uaserial.tv`). Env: `UASERIAL_BASE_URL`, `UASERIAL_USER_AGENT`. Uses search-ajax, parses detail + iframe PlayerJS/hdvb configs; supports season/episode and multiple voices. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
@@ -29,7 +29,7 @@ You are an autonomous coding agent working on **StreamHub**.
   - `docker-compose.dev.yml` runs all services with bind mounts and `nodemon` (`npm run dev`), avoiding image rebuilds during development.
 
 ## Deployment
-- VPS: `deploy/docker-compose.vps.yml` behind the shared Traefik there, deployed with `STREAMHUB_VPS=root@<ip> deploy/deploy.sh` (ships the committed HEAD). Secrets live in `/opt/streamhub/.env` on the VPS.
+- VPS: `deploy/docker-compose.vps.yml` behind the shared Traefik there, deployed with `STREAMHUB_VPS=root@<ip> deploy/deploy.sh` (ships the committed HEAD). It rebuilds and restarts only the services whose directory changed since the deployed `REVISION` (a restart cuts every stream proxied through that service: Traefik answers 404 while it is down); a change to the compose file or other shared files redeploys everything, and `ALL=1` forces it. Secrets live in `/opt/streamhub/.env` on the VPS.
 - Public domain `streamhub.treamz.me` = Cloudflare Worker `deploy/worker/` (secrets `STREMIO_URL`, `LAMPA_URL`): `/plugin.js`, `/online_mod.js`, `/streams` → Lampa adapter, the rest → Stremio adapter.
 
 ## Dev notes

@@ -286,10 +286,34 @@ async function scrapeDetail(url: string, season?: number, episode?: number): Pro
   // A series page carries the default translator's first episode; any other episode comes
   // from the player's own AJAX call.
   const series = html.match(/initCDNSeriesEvents\((\d+),\s*(\d+)/);
-  if (series && (season || episode)) {
+  const movie = html.match(/initCDNMoviesEvents\((\d+),\s*(\d+)/);
+  const translators = parseTranslators($);
+  const defaultId = (series ?? movie)?.[2];
+  const premiumDefault = Boolean(defaultId && translators.find((t) => t.id === defaultId)?.premium);
+  if (series && (season || episode || premiumDefault)) {
     const episodeStreams = await fetchEpisode(url, series[1], series[2], season || 1, episode || 1);
     if (episodeStreams) streams = episodeStreams;
   }
+
+  // Premium voices (and, for some titles, every quality of the default voice) play a
+  // one-minute "go Premium" clip instead of the video. Free voices are tried in page order.
+  if (premiumDefault || (streams.length && (await isPremiumStub(streams)))) {
+    const id = (series ?? movie)?.[1];
+    const free = translators.filter((t) => !t.premium && t.id !== defaultId);
+    let picked: Stream[] = [];
+    for (const t of id ? free.slice(0, 4) : []) {
+      const next = series
+        ? await fetchEpisode(url, id!, t.id, season || 1, episode || 1)
+        : await fetchMovie(url, id!, t);
+      if (next?.length && !(await isPremiumStub(next))) {
+        picked = next.map((x) => ({ ...x, title: `${x.title} · ${t.name}` }));
+        break;
+      }
+    }
+    if (!picked.length) fastify.log.warn({ url, premiumDefault }, 'rezka: only premium streams');
+    streams = picked;
+  }
+  for (const x of streams) delete (x as Stream & { raw?: string }).raw;
   if (!streams.length) {
     fastify.log.warn({ url }, 'rezka detail: no streams parsed (file subtitle missing?)');
   }
@@ -302,6 +326,72 @@ async function scrapeDetail(url: string, season?: number, episode?: number): Pro
     poster,
     streams,
   };
+}
+
+interface Translator { id: string; name: string; premium: boolean; camrip: string; ads: string; director: string }
+
+function parseTranslators($: ReturnType<typeof load>): Translator[] {
+  const out: Translator[] = [];
+  $('.b-translator__item').each((_, el) => {
+    const $el = $(el);
+    const id = $el.attr('data-translator_id');
+    if (!id || out.some((t) => t.id === id)) return;
+    out.push({
+      id,
+      name: ($el.attr('title') ?? $el.text()).trim(),
+      premium: /b-prem_translator/.test($el.attr('class') ?? ''),
+      camrip: $el.attr('data-camrip') ?? '0',
+      ads: $el.attr('data-ads') ?? '0',
+      director: $el.attr('data-director') ?? '0',
+    });
+  });
+  return out;
+}
+
+/** The "go Premium" clip: about a minute, every segment cut from one file, zrkms.mp4. */
+async function isPremiumStub(streams: Stream[]): Promise<boolean> {
+  const raw = (streams[0] as Stream & { raw?: string }).raw;
+  if (!raw) return false;
+  try {
+    const res = await fetchWithProxy(raw, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) }, fastify.log);
+    if (!res.ok) return false;
+    const text = await res.text();
+    if (/\/zrkms\.mp4/.test(text)) return true;
+    const total = [...text.matchAll(/#EXTINF:([\d.]+)/g)].reduce((sum, m) => sum + Number(m[1]), 0);
+    return total > 0 && total < 180;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchMovie(pageUrl: string, id: string, t: Translator): Promise<Stream[] | null> {
+  const origin = new URL(pageUrl).origin;
+  const body = new URLSearchParams({ id, translator_id: t.id, is_camrip: t.camrip, is_ads: t.ads, is_director: t.director, action: 'get_movie' });
+  try {
+    const res = await fetchWithProxy(
+      `${origin}/ajax/get_cdn_series/?t=${Date.now()}`,
+      {
+        method: 'POST',
+        body: body.toString(),
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'X-Requested-With': 'XMLHttpRequest',
+          Referer: pageUrl,
+          Origin: origin,
+          ...(COOKIE ? { Cookie: COOKIE } : {}),
+        },
+      },
+      fastify.log,
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { success?: boolean; url?: string | false; subtitle?: string | false };
+    if (!data.success || !data.url) return null;
+    return parseStreamList(String(data.url), typeof data.subtitle === 'string' ? data.subtitle : undefined);
+  } catch (err) {
+    fastify.log.warn({ err, pageUrl, translator: t.id }, 'rezka movie fetch failed');
+    return null;
+  }
 }
 
 async function fetchEpisode(pageUrl: string, id: string, translator: string, season: number, episode: number): Promise<Stream[] | null> {
@@ -357,12 +447,14 @@ function parseStreamList(rawList: string, subsRaw?: string): Stream[] {
   const list = decodeStreamList(rawList.replace(/\\\//g, '/'));
   const streams: Stream[] = [];
   for (const m of list.matchAll(/\[([^\]]+)\]([^,\[]+)/g)) {
-    const label = m[1].trim();
+    // Premium qualities ("1080p Ultra" with a Premium icon) play the "go Premium" clip.
+    if (/pjs-prem-quality|prem-icon/.test(m[1])) continue;
+    const label = m[1].replace(/<[^>]*>/g, '').trim();
     // "url or url": the first is HLS, the second MP4 of the same quality.
     const urls = m[2].split(/\s+or\s+/).map((u) => u.trim()).filter((u) => /^https?:\/\//.test(u));
     if (!urls.length) continue;
     const quality = /\d{3,4}p/i.exec(label)?.[0] ?? label;
-    streams.push({ id: `rezka-${quality}`, title: label, url: viaProxy(urls[0]), quality, source: 'HDRezka' });
+    streams.push({ id: `rezka-${quality}`, title: label, url: viaProxy(urls[0]), quality, source: 'HDRezka', raw: urls[0] } as Stream);
   }
   streams.reverse(); // best quality first
   if (subsRaw && streams.length) {
