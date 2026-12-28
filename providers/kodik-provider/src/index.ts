@@ -26,6 +26,7 @@ interface Item {
   title: string;
   type: 'movie' | 'series';
   year?: number;
+  imdb?: string;
   poster?: string;
   streams?: Stream[];
 }
@@ -131,7 +132,8 @@ function toItem(r: KodikResult): Item {
   const title = r.title || r.title_orig || 'Unknown';
   const poster = r.material_data?.poster_url;
   const type: Item['type'] = r.type?.includes('serial') ? 'series' : 'movie';
-  return { id: r.id || r.link || title, title, type, year: r.year, poster, streams: [] };
+  const imdb = r.imdb_id && /^tt\d+$/.test(r.imdb_id) ? r.imdb_id : undefined;
+  return { id: r.id || r.link || title, title, type, year: r.year, ...(imdb ? { imdb } : {}), poster, streams: [] };
 }
 
 function groupResultsByTitle(results: KodikResult[]): KodikResult[][] {

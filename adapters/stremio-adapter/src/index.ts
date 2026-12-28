@@ -183,17 +183,25 @@ function toMeta(item: CanonicalCard, type: string) {
 async function handleCatalog(type: string, id: string, extra: Record<string, string>) {
   if (id === 'streamhub-any') {
     if (!extra.search) return { metas: [] };
-    const items = await queryCoreItems({ query: extra.search, type, year: extra.year ? Number(extra.year) : undefined });
-    return {
-      metas: items.map((item) => ({
-        id: item.id,
+    const items = (await queryCoreItems({ query: extra.search, type, year: extra.year ? Number(extra.year) : undefined })) as CanonicalCard[];
+    // Only titles with an IMDb id: Stremio asks for streams by the meta id, and providers' own
+    // ids (rezka page URLs, Kodik ids) resolve nowhere. Several providers may list the same title.
+    const seen = new Set<string>();
+    const metas = [];
+    for (const item of items) {
+      if (!item.imdb || !/^tt\d+$/.test(item.imdb) || seen.has(item.imdb)) continue;
+      if (item.type && item.type !== type) continue;
+      seen.add(item.imdb);
+      metas.push({
+        id: item.imdb,
         name: item.title,
-        type: item.type,
+        type: item.type ?? type,
         poster: item.poster,
         posterShape: 'poster',
-        year: item.year,
-      })),
-    };
+        releaseInfo: item.year ? String(item.year) : undefined,
+      });
+    }
+    return { metas };
   }
   const res = await fetch(`${CORE_URL}/catalog`, {
     method: 'POST',
