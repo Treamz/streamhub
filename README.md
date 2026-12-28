@@ -55,7 +55,7 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
 | `rezka-provider` | 4100 | HDRezka | Scraper, with an HLS route for IP-bound CDN links |
 | `kodik-provider` | 4400 | Kodik | Kodik API (`KODIK_TOKEN`) |
 | `miruro-provider` | 4700 | Miruro | Anime in English. HLS goes through its `/proxy`, published on the VPS as `/miruro/proxy` (`MIRURO_PUBLIC_URL`) |
-| `sweetfox-provider` | 5100 | SweetFox | English, up to 4K, via cinezo's punkflix server. Only playlists and subtitles go through it (`/sweetfox/hls`, `/sweetfox/sub`); video comes from the CDN. See [its README](providers/sweetfox-provider/README.md) |
+| `sweetfox-provider` | 5100 | SweetFox | English, up to 4K. Two of its servers: Jennifer (punkflix; only playlists and subtitles go through `/sweetfox/hls` and `/sweetfox/sub`, video comes from the CDN) and VidSrc (vsembed; playlists and video go through `/sweetfox/vs`, because its tokens are bound to the server's IP). See [its README](providers/sweetfox-provider/README.md) |
 | `sample-provider` | 4000 | mock | Development only |
 | `eneyida-` / `uaflix-` / `uaserial-provider` | — | — | Older scrapers. Kept in the repo but not wired: lampa-ua covers these sites |
 
@@ -157,5 +157,5 @@ curl -s -X POST localhost:8080/query -H 'Content-Type: application/json' \
 ## Roadmap
 - Lampa adapter: AnimeON catalogs, source settings, and an IMDb lookup by TMDB id for series cards that carry none.
 - Rezka: a fallback when `hdrezka.me` also goes behind Anubis.
-- SweetFox: more of its players than punkflix.
+- SweetFox: vidup would need a headless browser (its player runs in a bytecode VM).
 - Contract tests between Core and providers; rate limiting and observability.
