@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query
+      - PROVIDERS=http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
       - NODE_ENV=production
-    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider]
+    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -116,6 +116,30 @@ services:
       - traefik.http.routers.streamhub-anikoto.middlewares=streamhub-anikoto-strip
       - traefik.http.middlewares.streamhub-anikoto-strip.stripprefix.prefixes=/anikoto
       - traefik.http.services.streamhub-anikoto.loadbalancer.server.port=5200
+
+  cinejoy-provider:
+    build: ../providers/cinejoy-provider
+    environment:
+      - PORT=5300
+      # Light (lightspeed.st, needs Cinejoy's Origin) and Nebula (cut by SNI on some home networks)
+      # go through /cinejoy/hls, video included; Solara and Polaris are handed out as they are.
+      - CINEJOY_PUBLIC_URL=https://${STREMIO_HOST}/cinejoy
+      # Signs /hls links; kept in .env so links handed out survive a redeploy.
+      - CINEJOY_SECRET=${CINEJOY_SECRET:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-cinejoy.entrypoints=websecure
+      - traefik.http.routers.streamhub-cinejoy.rule=Host(`${STREMIO_HOST}`) && PathPrefix(`/cinejoy/hls`)
+      - traefik.http.routers.streamhub-cinejoy.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-cinejoy.middlewares=streamhub-cinejoy-strip
+      - traefik.http.middlewares.streamhub-cinejoy-strip.stripprefix.prefixes=/cinejoy
+      - traefik.http.services.streamhub-cinejoy.loadbalancer.server.port=5300
 
   kodik-provider:
     build: ../providers/kodik-provider
