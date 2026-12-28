@@ -46,6 +46,7 @@ to its public address.
 | `TMDB_API_KEY` | unset | Better titles; Cinemeta + Wikidata otherwise |
 | `LAMPA_UA_SOURCES` | all | Addon config segment selecting sources, as on lampa-ua's `/configure` |
 | `STREAM_TIMEOUT_MS` | `6500` | Engine deadline; Core gives each provider 8 s |
+| `LAMPA_UA_PROXY_HEADERS` | unset | `1` keeps the engine's `notWebReady` and Ashdi `Referer` hints (they route Stremio through its streaming server and slow the start) |
 | `LAMPA_UA_DIR` | `vendor/` | Run against another copy of the engine |
 
 ## Checked

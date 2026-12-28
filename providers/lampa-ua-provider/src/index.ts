@@ -23,6 +23,7 @@ import path from 'node:path';
 const PORT = Number(process.env.PORT ?? 4900);
 const PUBLIC_URL = (process.env.LAMPA_UA_PUBLIC_URL ?? 'https://ua-stremio.treamz.me').replace(/\/+$/, '');
 const SOURCES = (process.env.LAMPA_UA_SOURCES ?? '').trim();
+const KEEP_PROXY_HINTS = process.env.LAMPA_UA_PROXY_HEADERS === '1';
 
 // The engine reads these once, at require time.
 process.env.PUBLIC_URL = PUBLIC_URL;
@@ -373,10 +374,13 @@ function toCanonical(s: StremioStream, index: number) {
     title: s.description || s.name,
     url: s.url as string,
     ...(qualityOf(s.description) ? { quality: qualityOf(s.description) } : {}),
+    // The engine marks streams notWebReady and gives Ashdi a Referer, which makes Stremio route
+    // the video through its local streaming server and probe it first: a slow start on TVs.
+    // Ashdi serves playlists and segments without a Referer, so by default the hints are dropped.
     behaviorHints: {
-      notWebReady: hints.notWebReady,
+      ...(KEEP_PROXY_HINTS ? { notWebReady: hints.notWebReady } : {}),
       ...(hints.bingeGroup ? { bingeGroup: hints.bingeGroup } : {}),
-      ...(hints.proxyHeaders ? { proxyHeaders: hints.proxyHeaders } : {}),
+      ...(KEEP_PROXY_HINTS && hints.proxyHeaders ? { proxyHeaders: hints.proxyHeaders } : {}),
     },
   };
 }
