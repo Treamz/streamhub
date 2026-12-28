@@ -17,9 +17,13 @@ npm run build
 
 ## Endpoints
 
-- `POST /query` — needs `imdb` (the engine finds a title from a card: IMDb →
+- `POST /query` — `imdb` (the engine finds a title from a card: IMDb →
   names, year, type). `season`/`episode` for series. A bare `query` returns
   nothing.
+- `POST /query` with `id` (`animeon:{id}[:{ep}]`, `kitsu:{id}[:{ep}]`) — streams for a title from the
+  catalogs below.
+- `GET /catalogs`, `POST /catalog`, `POST /meta` — the engine's AnimeON rows (new episodes, popular,
+  ongoing, best, films, search; genres and paging) and cards with episodes, in Core's catalog contract.
 - `GET /play/{token}` — resolves one stream when the player opens it, 302 to the
   m3u8/mp4. Same route as the lampa-ua addon.
 - `GET /health` — includes the engine version and whether the UA exit is on.

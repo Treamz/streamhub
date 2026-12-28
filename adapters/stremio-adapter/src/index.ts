@@ -7,7 +7,8 @@ const ADDON_ID = process.env.STREMIO_ID ?? 'org.streamhub';
 const ADDON_NAME = process.env.STREMIO_NAME ?? 'StreamHub';
 const LOGO = process.env.STREMIO_LOGO ?? '';
 
-const fastify = Fastify({ logger: true });
+// Stremio puts catalog extras (an URL-encoded Cyrillic search) in one path segment.
+const fastify = Fastify({ logger: true, maxParamLength: 2000 });
 
 interface CanonicalItem {
   id: string;
@@ -33,12 +34,12 @@ const manifest = {
   name: ADDON_NAME,
   description: 'StreamHub canonical to Stremio adapter',
   logo: LOGO,
-  resources: ['catalog', 'stream'],
+  resources: ['catalog', 'stream'] as Array<string | { name: string; types: string[]; idPrefixes: string[] }>,
   types: ['movie', 'series'],
   catalogs: [
     { id: 'streamhub-any', type: 'movie', name: 'StreamHub Movies', extra: [{ name: 'search', isRequired: true }] },
     { id: 'streamhub-any', type: 'series', name: 'StreamHub Series', extra: [{ name: 'search', isRequired: true }] },
-  ],
+  ] as Array<{ id: string; type: string; name: string; extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }> }>,
   behaviorHints: { configurable: true },
   config: [
     {
@@ -58,7 +59,49 @@ const manifest = {
   ],
 };
 
-fastify.get('/manifest.json', async () => manifest);
+interface CoreCatalogs {
+  catalogs?: Array<{ id: string; type: string; name: string; extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }> }>;
+  metaIdPrefixes?: string[];
+  streamIdPrefixes?: string[];
+}
+
+let coreCatalogs: { at: number; data: CoreCatalogs } | null = null;
+
+/** Provider catalogs and native id prefixes as Core lists them, cached for ten minutes. */
+async function loadCoreCatalogs(): Promise<CoreCatalogs> {
+  if (coreCatalogs && Date.now() - coreCatalogs.at < 10 * 60 * 1000) return coreCatalogs.data;
+  try {
+    const res = await fetch(`${CORE_URL}/catalogs`);
+    if (!res.ok) throw new Error(`Core /catalogs ${res.status}`);
+    const data = (await res.json()) as CoreCatalogs;
+    coreCatalogs = { at: Date.now(), data };
+    return data;
+  } catch (err) {
+    fastify.log.warn({ err }, 'core catalogs unavailable');
+    return coreCatalogs?.data ?? {};
+  }
+}
+
+async function buildManifest() {
+  const core = await loadCoreCatalogs();
+  const metaPrefixes = core.metaIdPrefixes ?? [];
+  const streamPrefixes = ['tt', ...(core.streamIdPrefixes ?? [])];
+  return {
+    ...manifest,
+    catalogs: [
+      ...(core.catalogs ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, extra: c.extra ?? [] })),
+      ...manifest.catalogs,
+    ],
+    resources: [
+      'catalog',
+      ...(metaPrefixes.length ? [{ name: 'meta', types: ['movie', 'series'], idPrefixes: metaPrefixes }] : []),
+      { name: 'stream', types: ['movie', 'series'], idPrefixes: [...new Set(streamPrefixes)] },
+    ],
+    idPrefixes: [...new Set([...streamPrefixes, ...metaPrefixes])],
+  };
+}
+
+fastify.get('/manifest.json', async () => buildManifest());
 
 fastify.get('/stremio/configure', async (request, reply) => {
   const query = request.query as Record<string, string | undefined>;
@@ -92,27 +135,102 @@ fastify.get('/stremio/configure', async (request, reply) => {
   reply.type('text/html').send(html);
 });
 
-fastify.get('/catalog/:type/:id.json', async (request, reply) => {
-  const { type, id } = request.params as { type: string; id: string };
-  const query = request.query as Record<string, string>;
-  const search = query.search;
-  const year = query.year ? Number(query.year) : undefined;
-  if (!search) {
-    reply.code(400);
-    return { err: 'search is required' };
+/** Stremio puts extras in the path ("search=x&skip=20"); old clients send them as a query string. */
+function parseExtra(segment?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!segment) return out;
+  for (const pair of segment.split('&')) {
+    const i = pair.indexOf('=');
+    if (i <= 0) continue;
+    try {
+      out[decodeURIComponent(pair.slice(0, i))] = decodeURIComponent(pair.slice(i + 1).replace(/\+/g, ' '));
+    } catch {
+      /* skip a broken pair */
+    }
   }
+  return out;
+}
 
-  const items = await queryCoreItems({ query: search, type, year });
+interface CanonicalCard extends CanonicalItem {
+  imdb?: string;
+  background?: string;
+  overview?: string;
+  genres?: string[];
+  releaseInfo?: string;
+  runtime?: string;
+  website?: string;
+  videos?: Array<{ id: string; title?: string; season?: number; episode?: number; released?: string; overview?: string; thumbnail?: string }>;
+}
+
+function toMeta(item: CanonicalCard, type: string) {
   return {
-    metas: items.map((item) => ({
-      id: item.id,
-      name: item.title,
-      type: item.type,
-      poster: item.poster,
-      posterShape: 'poster',
-      year: item.year,
-    })),
+    id: item.id,
+    type: item.type ?? type,
+    name: item.title,
+    poster: item.poster,
+    posterShape: 'poster',
+    background: item.background,
+    description: item.overview,
+    genres: item.genres,
+    releaseInfo: item.releaseInfo ?? (item.year ? String(item.year) : undefined),
+    runtime: item.runtime,
+    website: item.website,
+    ...(item.imdb ? { imdb_id: item.imdb, links: [{ name: 'IMDb', category: 'imdb', url: `https://www.imdb.com/title/${item.imdb}/` }] } : {}),
+    ...(item.videos ? { videos: item.videos } : {}),
   };
+}
+
+async function handleCatalog(type: string, id: string, extra: Record<string, string>) {
+  if (id === 'streamhub-any') {
+    if (!extra.search) return { metas: [] };
+    const items = await queryCoreItems({ query: extra.search, type, year: extra.year ? Number(extra.year) : undefined });
+    return {
+      metas: items.map((item) => ({
+        id: item.id,
+        name: item.title,
+        type: item.type,
+        poster: item.poster,
+        posterShape: 'poster',
+        year: item.year,
+      })),
+    };
+  }
+  const res = await fetch(`${CORE_URL}/catalog`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type,
+      id,
+      ...(extra.search ? { search: extra.search } : {}),
+      ...(extra.genre ? { genre: extra.genre } : {}),
+      ...(extra.skip && Number(extra.skip) > 0 ? { skip: Number(extra.skip) } : {}),
+    }),
+  });
+  if (!res.ok) return { metas: [] };
+  const data = (await res.json()) as { items?: CanonicalCard[] };
+  return { metas: (data.items ?? []).map((item) => toMeta(item, type)), cacheMaxAge: 900 };
+}
+
+fastify.get('/catalog/:type/:id.json', async (request) => {
+  const { type, id } = request.params as { type: string; id: string };
+  return handleCatalog(type, id, request.query as Record<string, string>);
+});
+
+fastify.get('/catalog/:type/:id/:extra.json', async (request) => {
+  const { type, id, extra } = request.params as { type: string; id: string; extra: string };
+  return handleCatalog(type, id, { ...(request.query as Record<string, string>), ...parseExtra(extra) });
+});
+
+fastify.get('/meta/:type/:id.json', async (request) => {
+  const { type, id } = request.params as { type: string; id: string };
+  const res = await fetch(`${CORE_URL}/meta`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, id }),
+  });
+  if (!res.ok) return { meta: null };
+  const data = (await res.json()) as { meta?: CanonicalCard | null };
+  return data.meta ? { meta: toMeta(data.meta, type), cacheMaxAge: 3600 } : { meta: null };
 });
 
 fastify.get('/stream/:type/:id.json', async (request, reply) => {
@@ -128,12 +246,11 @@ fastify.get('/stream/:type/:id.json', async (request, reply) => {
   const seasonNumber = season ?? (idSeason ? Number(idSeason) : undefined);
   const episodeNumber = episode ?? (idEpisode ? Number(idEpisode) : undefined);
   const imdb = baseId.startsWith('tt') ? baseId : undefined;
-  if (!imdb) {
-    reply.code(400);
-    return { err: 'Only imdb ids supported (tt...)' };
-  }
-
-  const streams = await queryCoreStreams({ imdb, type, season: seasonNumber, episode: episodeNumber });
+  // Anything else (animeon:…, kitsu:…) is a provider's own id; Core routes it by prefix.
+  const streams = imdb
+    ? await queryCoreStreams({ imdb, type, season: seasonNumber, episode: episodeNumber })
+    : await queryCoreStreams({ id, type });
+  void reply;
   const processed = await maybeDebridStreams(streams, debridProvider, debridToken, request.log);
 
   return {
@@ -161,7 +278,7 @@ async function queryCoreItems(payload: { query?: string; imdb?: string; imdbId?:
   return data.items ?? [];
 }
 
-async function queryCoreStreams(payload: { query?: string; imdb?: string; imdbId?: string; type?: string; season?: number; episode?: number; year?: number }) {
+async function queryCoreStreams(payload: { query?: string; imdb?: string; imdbId?: string; id?: string; type?: string; season?: number; episode?: number; year?: number }) {
   const response = await fetch(`${CORE_URL}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

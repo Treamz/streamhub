@@ -60,6 +60,7 @@ interface QueryRequest {
   year?: number;
   season?: number;
   episode?: number;
+  id?: string;
 }
 
 interface StremioStream {
@@ -103,6 +104,7 @@ fastify.get<{ Params: { token: string } }>('/play/:token', async (request, reply
 
 fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
   const body = request.body ?? {};
+  if (body.id && /^(animeon|kitsu):/.test(body.id)) return nativeStreams(body.id, body.type);
   const imdb = body.imdb ?? body.imdbId;
   if (!imdb || !/^tt\d+$/.test(imdb)) {
     // The engine finds titles from a card (IMDb → names, year, type); a bare title search is not its job.
@@ -137,6 +139,114 @@ fastify.post<{ Body: QueryRequest }>('/query', async (request, reply) => {
     return { error: (error as Error).message };
   }
 });
+
+/* ---------- Catalogs (AnimeON rows of the engine's Stremio addon) ---------- */
+
+interface EngineManifest {
+  catalogs?: Array<{ id: string; type: string; name: string; extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }> }>;
+  resources?: Array<string | { name: string; idPrefixes?: string[] }>;
+}
+
+interface EngineMeta2 {
+  id: string;
+  type: string;
+  name?: string;
+  poster?: string;
+  background?: string;
+  description?: string;
+  genres?: string[];
+  releaseInfo?: string;
+  released?: string;
+  runtime?: string;
+  imdb_id?: string;
+  website?: string;
+  videos?: Array<{ id: string; title?: string; season?: number; episode?: number; released?: string; overview?: string; thumbnail?: string }>;
+}
+
+async function engineJson<T>(pathname: string): Promise<T> {
+  const res = await engineGet(pathname);
+  if (res.status !== 200) throw new Error(`engine ${pathname} → ${res.status}`);
+  return JSON.parse(res.body) as T;
+}
+
+function prefixesOf(manifest: EngineManifest, name: string): string[] {
+  for (const r of manifest.resources ?? []) {
+    if (typeof r === 'object' && r.name === name) return r.idPrefixes ?? [];
+  }
+  return [];
+}
+
+fastify.get('/catalogs', async () => {
+  const manifest = await engineJson<EngineManifest>('/manifest.json');
+  return {
+    catalogs: (manifest.catalogs ?? [])
+      .filter((c) => c.type === 'movie' || c.type === 'series')
+      .map((c) => ({ id: c.id, type: c.type, name: c.name, extra: c.extra ?? [] })),
+    meta: { idPrefixes: prefixesOf(manifest, 'meta') },
+    // IMDb ids already come through the ordinary /query; only the native ones are announced.
+    stream: { idPrefixes: prefixesOf(manifest, 'stream').filter((x) => x !== 'tt') },
+  };
+});
+
+function toItem(m: EngineMeta2) {
+  const year = Number(String(m.releaseInfo ?? m.released ?? '').match(/(19|20)\d{2}/)?.[0]);
+  return {
+    id: m.id,
+    title: m.name ?? m.id,
+    type: m.type === 'movie' ? 'movie' : 'series',
+    ...(Number.isFinite(year) && year > 0 ? { year } : {}),
+    ...(m.imdb_id ? { imdb: m.imdb_id } : {}),
+    ...(m.poster ? { poster: m.poster } : {}),
+    ...(m.background ? { background: m.background } : {}),
+    ...(m.description ? { overview: m.description } : {}),
+    ...(m.genres?.length ? { genres: m.genres } : {}),
+    ...(m.releaseInfo ? { releaseInfo: m.releaseInfo } : {}),
+  };
+}
+
+fastify.post<{ Body: { type: string; id: string; search?: string; genre?: string; skip?: number } }>('/catalog', async (request) => {
+  const { type, id, search, genre, skip } = request.body ?? ({} as never);
+  const extra = Object.entries({ search, genre, skip: skip ? String(skip) : undefined })
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  const pathname = `/catalog/${encodeURIComponent(type)}/${encodeURIComponent(id)}${extra ? '/' + extra : ''}.json`; // the engine splits extra on '&' before decoding
+  const data = await engineJson<{ metas?: EngineMeta2[] }>(pathname);
+  return { items: (data.metas ?? []).map(toItem) };
+});
+
+fastify.post<{ Body: { type?: string; id: string } }>('/meta', async (request) => {
+  const { id } = request.body ?? ({} as never);
+  const type = request.body?.type === 'movie' ? 'movie' : 'series';
+  const data = await engineJson<{ meta?: EngineMeta2 | null }>(`/meta/${type}/${encodeURIComponent(id)}.json`);
+  const m = data.meta;
+  if (!m) return { meta: null };
+  return {
+    meta: {
+      ...toItem(m),
+      ...(m.runtime ? { runtime: m.runtime } : {}),
+      ...(m.website ? { website: m.website } : {}),
+      videos: (m.videos ?? []).map((v) => ({
+        id: v.id,
+        title: v.title ?? '',
+        season: v.season,
+        episode: v.episode,
+        ...(v.released ? { released: v.released } : {}),
+        ...(v.overview ? { overview: v.overview } : {}),
+        ...(v.thumbnail ? { thumbnail: v.thumbnail } : {}),
+      })),
+    },
+  };
+});
+
+async function nativeStreams(id: string, wanted?: string) {
+  // animeon:{id}:{ep} and kitsu:{id}:{ep} are episodes; a bare id is a film.
+  const type = wanted === 'movie' || wanted === 'series' ? wanted : id.split(':').length > 2 ? 'series' : 'movie';
+  const res = await engineGet(`${SOURCES ? '/' + encodeURIComponent(SOURCES) : ''}/stream/${type}/${encodeURIComponent(id)}.json`);
+  const data = JSON.parse(res.body || '{}') as { streams?: StremioStream[] };
+  const streams = (data.streams ?? []).filter((s) => s.url).map((s, index) => toCanonical(s, index));
+  return { items: [], streams };
+}
 
 async function metaFor(type: string, id: string): Promise<EngineMeta | null> {
   const ref = engine.parseId(type, id);

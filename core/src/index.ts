@@ -12,6 +12,8 @@ interface QueryRequest {
   season?: number;
   episode?: number;
   limit?: number;
+  /** A provider's own id (e.g. `animeon:1525:3`), routed to the provider that declared its prefix. */
+  id?: string;
 }
 
 interface Stream {
@@ -87,6 +89,7 @@ fastify.post<{ Body: QueryRequest }>('/query', {
         season: { type: 'integer' },
         episode: { type: 'integer' },
         limit: { type: 'integer', minimum: 1, maximum: 50 },
+        id: { type: 'string' },
       },
       additionalProperties: false,
     },
@@ -145,9 +148,9 @@ fastify.post<{ Body: QueryRequest }>('/query', {
   const payload = request.body ?? {};
   const imdbNormalized = payload.imdb ?? payload.imdbId ?? payload.imdbid;
 
-  if (!payload.query && !imdbNormalized) {
+  if (!payload.query && !imdbNormalized && !payload.id) {
     reply.code(400);
-    return { error: 'Provide at least query or imdb/imdbId' };
+    return { error: 'Provide at least query, imdb/imdbId or id' };
   }
 
   const normalizedPayload: QueryRequest = {
@@ -155,8 +158,13 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     imdb: imdbNormalized,
   };
 
+  // A provider-native id only goes to the providers that declared its prefix.
+  const targets = payload.id && !imdbNormalized && !payload.query
+    ? (await providersFor('stream', payload.id)).map((p) => p.endpoint)
+    : PROVIDER_ENDPOINTS;
+
   const providerResults = await Promise.all(
-    PROVIDER_ENDPOINTS.map(async (endpoint) => {
+    targets.map(async (endpoint) => {
       // per-provider timeout to avoid hanging requests
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
@@ -204,6 +212,197 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     streams,
     providerErrors: Object.keys(errors).length ? errors : undefined,
   } satisfies ProviderResponse & { providerErrors?: Record<string, string> };
+});
+
+/* ---------- Catalogs and metadata ----------
+ * A provider may describe what it can list: `GET {base}/catalogs` →
+ *   { catalogs: CatalogDef[], meta?: { idPrefixes }, stream?: { idPrefixes } }
+ * and then answer `POST {base}/catalog` and `POST {base}/meta`. {base} is its
+ * /query URL without `/query`. Providers without these routes are skipped.
+ */
+
+interface CatalogExtra {
+  name: string;
+  isRequired?: boolean;
+  options?: string[];
+}
+
+interface CatalogDef {
+  id: string;
+  type: 'movie' | 'series';
+  name: string;
+  extra?: CatalogExtra[];
+}
+
+interface ProviderCapabilities {
+  endpoint: string;
+  base: string;
+  catalogs: CatalogDef[];
+  meta: string[];
+  stream: string[];
+}
+
+const REGISTRY_TTL_MS = 10 * 60 * 1000;
+let registry: { at: number; ok: boolean; list: ProviderCapabilities[] } | null = null;
+let registryJob: Promise<ProviderCapabilities[]> | null = null;
+
+function baseOf(endpoint: string): string {
+  return endpoint.replace(/\/query\/?$/, '');
+}
+
+async function fetchJson<T>(url: string, init: { method?: string; body?: unknown } = {}, timeoutMs = 8000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: init.method ?? 'GET',
+      headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: controller.signal,
+    });
+    if (!res.ok) throw Object.assign(new Error(`${url} responded with ${res.status}`), { status: res.status });
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadRegistry(): Promise<ProviderCapabilities[]> {
+  const fresh = registry && Date.now() - registry.at < (registry.ok ? REGISTRY_TTL_MS : 60_000);
+  if (fresh) return registry!.list;
+  if (registryJob) return registryJob;
+  registryJob = (async () => {
+    let ok = true;
+    const rows = await Promise.all(PROVIDER_ENDPOINTS.map(async (endpoint) => {
+      const base = baseOf(endpoint);
+      try {
+        const caps = await fetchJson<{ catalogs?: CatalogDef[]; meta?: { idPrefixes?: string[] }; stream?: { idPrefixes?: string[] } }>(`${base}/catalogs`, {}, 4000);
+        return {
+          endpoint,
+          base,
+          catalogs: caps.catalogs ?? [],
+          meta: caps.meta?.idPrefixes ?? [],
+          stream: caps.stream?.idPrefixes ?? [],
+        } satisfies ProviderCapabilities;
+      } catch (err) {
+        // 404: the provider has no catalogs, which is fine. Anything else: retry sooner.
+        if ((err as { status?: number }).status !== 404) ok = false;
+        return null;
+      }
+    }));
+    const list = rows.filter((r): r is ProviderCapabilities => !!r);
+    registry = { at: Date.now(), ok, list };
+    return list;
+  })().finally(() => {
+    registryJob = null;
+  });
+  return registryJob;
+}
+
+async function providersFor(kind: 'meta' | 'stream', id: string): Promise<ProviderCapabilities[]> {
+  const list = await loadRegistry();
+  return list.filter((p) => p[kind].some((prefix) => id.startsWith(prefix)));
+}
+
+const looseObject = { type: 'object', additionalProperties: true } as const;
+
+fastify.get('/catalogs', {
+  schema: {
+    summary: 'Catalogs every provider offers, plus the id prefixes they resolve',
+    response: {
+      200: {
+        type: 'object',
+        properties: {
+          catalogs: { type: 'array', items: looseObject },
+          metaIdPrefixes: { type: 'array', items: { type: 'string' } },
+          streamIdPrefixes: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+  },
+}, async () => {
+  const list = await loadRegistry();
+  const seen = new Set<string>();
+  const catalogs: Array<CatalogDef & { provider: string }> = [];
+  for (const p of list) {
+    for (const c of p.catalogs) {
+      const key = `${c.type}:${c.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      catalogs.push({ ...c, provider: p.base });
+    }
+  }
+  const uniq = (xs: string[]) => [...new Set(xs)];
+  return {
+    catalogs,
+    metaIdPrefixes: uniq(list.flatMap((p) => p.meta)),
+    streamIdPrefixes: uniq(list.flatMap((p) => p.stream)),
+  };
+});
+
+interface CatalogRequest {
+  type: 'movie' | 'series';
+  id: string;
+  search?: string;
+  genre?: string;
+  skip?: number;
+}
+
+fastify.post<{ Body: CatalogRequest }>('/catalog', {
+  schema: {
+    summary: 'One page of a provider catalog',
+    body: {
+      type: 'object',
+      required: ['type', 'id'],
+      properties: {
+        type: { type: 'string', enum: ['movie', 'series'] },
+        id: { type: 'string' },
+        search: { type: 'string' },
+        genre: { type: 'string' },
+        skip: { type: 'integer', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+    response: { 200: { type: 'object', properties: { items: { type: 'array', items: looseObject } } } },
+  },
+}, async (request, reply) => {
+  const { type, id } = request.body;
+  const owner = (await loadRegistry()).find((p) => p.catalogs.some((c) => c.id === id && c.type === type));
+  if (!owner) {
+    reply.code(404);
+    return { items: [] };
+  }
+  try {
+    const data = await fetchJson<{ items?: unknown[] }>(`${owner.base}/catalog`, { method: 'POST', body: request.body });
+    return { items: data.items ?? [] };
+  } catch (err) {
+    request.log.error({ err, provider: owner.base }, 'catalog failed');
+    reply.code(502);
+    return { items: [] };
+  }
+});
+
+fastify.post<{ Body: { type?: string; id: string } }>('/meta', {
+  schema: {
+    summary: 'Full card (description, episodes) for a provider-native id',
+    body: {
+      type: 'object',
+      required: ['id'],
+      properties: { type: { type: 'string' }, id: { type: 'string' } },
+      additionalProperties: false,
+    },
+    response: { 200: { type: 'object', properties: { meta: { ...looseObject, nullable: true } } } },
+  },
+}, async (request) => {
+  for (const p of await providersFor('meta', request.body.id)) {
+    try {
+      const data = await fetchJson<{ meta?: unknown }>(`${p.base}/meta`, { method: 'POST', body: request.body });
+      if (data.meta) return { meta: data.meta };
+    } catch (err) {
+      request.log.warn({ err, provider: p.base }, 'meta failed');
+    }
+  }
+  return { meta: null };
 });
 
 fastify.listen({ port: PORT, host: '0.0.0.0' })

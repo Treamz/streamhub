@@ -12,9 +12,9 @@ You are an autonomous coding agent working on **StreamHub**.
   - `providers/uaflix-provider/` — scraper for uafix/uaflix (default `https://uafix.net`). Env: `UAFLIX_BASE_URL`, `UAFLIX_USER_AGENT`. Parses search, iframes (Ashdi/m3u8), supports season/episode when JSON is present. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
   - `providers/uaserial-provider/` — scraper for UASerial (default `https://uaserial.tv`). Env: `UASERIAL_BASE_URL`, `UASERIAL_USER_AGENT`. Uses search-ajax, parses detail + iframe PlayerJS/hdvb configs; supports season/episode and multiple voices. Not in `PROVIDERS` by default (replaced by lampa-ua-provider).
   - `providers/kodik-provider/` — fetches from Kodik API (`KODIK_TOKEN`, optional `KODIK_API_URL`). Supports imdb/kinopoisk/title search, with episodes/seasons when provided.
-  - `providers/lampa-ua-provider/` — runs the lampa-ua engine (vendored `online.js` + `stremio/server.js`, refreshed with `npm run sync`) for AnimeON and eight UA DLE sites. IMDb-only. Streams are `{LAMPA_UA_PUBLIC_URL}/play/{token}` links (default the public lampa-ua addon). Env: `UA_PROXY_URL` (UA exit for geo-locked sites), `TMDB_API_KEY`, `LAMPA_UA_SOURCES`. Port 4900. Do not edit `vendor/`; fix lampa-ua and sync.
+  - `providers/lampa-ua-provider/` — runs the lampa-ua engine (vendored `online.js` + `stremio/server.js`, refreshed with `npm run sync`) for AnimeON and eight UA DLE sites. Streams by IMDb or by `animeon:`/`kitsu:` id; serves the AnimeON catalogs and cards (`/catalogs`, `/catalog`, `/meta`). Streams are `{LAMPA_UA_PUBLIC_URL}/play/{token}` links (default the public lampa-ua addon). Env: `UA_PROXY_URL` (UA exit for geo-locked sites), `TMDB_API_KEY`, `LAMPA_UA_SOURCES`. Port 4900. Do not edit `vendor/`; fix lampa-ua and sync.
 - Adapters (client-facing, transform only):
-  - `adapters/stremio-adapter/` — Stremio addon proxying core. Endpoints: `/manifest.json`, `/catalog/:type/:id.json` (requires `search` query), `/stream/:type/:id.json` (imdb ids). Health `/health`. Env: `CORE_URL` (default `http://core:8080`), `STREMIO_ID`, `STREMIO_NAME`, `PORT`.
+  - `adapters/stremio-adapter/` — Stremio addon proxying core. Endpoints: `/manifest.json` (catalogs and id prefixes come from Core `GET /catalogs`, cached 10 min), `/catalog/:type/:id[/:extra].json` (provider catalogs via Core `/catalog`; `streamhub-any` = search through `/query`), `/meta/:type/:id.json` (Core `/meta`), `/stream/:type/:id.json` (`tt…[:s:e]` via `imdb`, any other id via `id`). Health `/health`. Env: `CORE_URL` (default `http://core:8080`), `STREMIO_ID`, `STREMIO_NAME`, `PORT`.
     - Stremio manifest is configurable: behaviorHints.configurable, config keys `debridProvider` (`none|realdebrid`) and `debridToken`. `/stream` uses these query params to optionally debrid magnet links via Real-Debrid.
     - Helper endpoint `/stremio/configure` builds a `stremio://` install link with supplied `debridProvider`/`debridToken` query params.
   - `adapters/lampa-adapter/` — serves Lampa plugins (`/plugin.js`, `/online_mod.js`) и `/streams` (imdb + optional season/episode) proxying to core; health `/health`. Подробнее в `lampa-adapter.md`.
@@ -42,6 +42,7 @@ Rules:
 - Providers MUST NOT know about clients (Stremio, Lampa, etc.).
 - Providers MUST NOT change API schema.
 - Endpoint: `POST /query` (+ optional `/health` for ops).
+- Optional, for providers that can list content: `GET /catalogs`, `POST /catalog`, `POST /meta` (see "Catalogs and metadata" below). Core discovers them; a provider without them answers 404 and is skipped.
 
 ### B) Integration Adapters
 Responsibilities:
@@ -67,9 +68,11 @@ Rules:
   "year": 1999,
   "season": 1,
   "episode": 2,
-  "limit": 10
+  "limit": 10,
+  "id": "animeon:1525:3"
 }
 ```
+`id` is a provider's own id. When it is sent without `query`/`imdb`, Core sends the request only to providers whose `stream.idPrefixes` match it.
 
 ### Canonical Response
 ```json
@@ -97,3 +100,13 @@ Rules:
   "providerErrors": { "provider-url": "error (optional)" }
 }
 ```
+
+### Catalogs and metadata
+Provider side (each optional; `{base}` = the provider's `/query` URL without `/query`):
+- `GET {base}/catalogs` → `{ "catalogs": [{ "id", "type": "movie|series", "name", "extra": [{ "name": "search|genre|skip", "isRequired"?, "options"? }] }], "meta": { "idPrefixes": ["animeon:"] }, "stream": { "idPrefixes": ["animeon:", "kitsu:"] } }`
+- `POST {base}/catalog` `{ "type", "id", "search"?, "genre"?, "skip"? }` → `{ "items": Item[] }`
+- `POST {base}/meta` `{ "type"?, "id" }` → `{ "meta": Item & { "videos": [{ "id", "title", "season", "episode", "released"?, "overview"?, "thumbnail"? }] } | null }`
+
+Item may carry, besides the fields above, `background`, `overview`, `genres`, `releaseInfo`, `runtime`, `website`.
+
+Core side: `GET /catalogs` (all catalogs, each with its `provider`, plus `metaIdPrefixes`/`streamIdPrefixes`; registry cached 10 min), `POST /catalog` (routed to the provider that declared the catalog), `POST /meta` (routed by id prefix).
