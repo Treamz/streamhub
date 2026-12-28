@@ -51,7 +51,7 @@ interface KodikSearchResponse {
 type DirectLink = { url: string; quality?: string };
 
 const PORT = Number(process.env.PORT ?? 4400);
-const API_URL = (process.env.KODIK_API_URL ?? 'https://kodikapi.com').replace(/\/+$/, '');
+const API_URL = (process.env.KODIK_API_URL ?? 'https://kodik-api.com').replace(/\/+$/, '');
 const KODIK_TOKEN = process.env.KODIK_TOKEN ?? '';
 const USER_AGENT = process.env.KODIK_USER_AGENT ?? 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
 const DIRECT_CACHE_TTL_MS = Number(process.env.KODIK_DIRECT_CACHE_TTL_MS ?? 10 * 60 * 1000);
@@ -112,11 +112,18 @@ async function searchKodik(
   if (opts.episode) params.set('episode', String(opts.episode));
 
   const url = `${API_URL}/search?${params.toString()}`;
-  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+  // The token rides in the query string, so neither logs nor errors may carry the raw URL.
+  const shown = url.replace(/token=[^&]+/, 'token=***');
+  let res;
+  try {
+    res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+  } catch (err) {
+    throw new Error(`kodik search failed: ${String((err as Error).message).replace(/token=[^&\s]+/g, 'token=***')}`);
+  }
   if (!res.ok) throw new Error(`kodik status ${res.status}`);
 
   const data = (await res.json()) as KodikSearchResponse;
-  request.log.info({ url, count: data.results?.length ?? 0 }, 'kodik search');
+  request.log.info({ url: shown, count: data.results?.length ?? 0 }, 'kodik search');
   return data.results ?? [];
 }
 

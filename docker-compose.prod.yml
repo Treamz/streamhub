@@ -60,7 +60,7 @@ services:
     build: ./providers/kodik-provider
     environment:
       - PORT=4400
-      - KODIK_API_URL=https://kodikapi.com
+      - KODIK_API_URL=https://kodik-api.com
       - KODIK_TOKEN=${KODIK_TOKEN}
       - NODE_ENV=production
     labels:

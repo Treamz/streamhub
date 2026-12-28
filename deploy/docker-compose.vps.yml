@@ -29,7 +29,7 @@ services:
     build: ../providers/rezka-provider
     environment:
       - PORT=4100
-      - REZKA_BASE_URL=${REZKA_BASE_URL:-https://rezkaproxy.treamz.me}
+      - REZKA_BASE_URL=${REZKA_BASE_URL:-https://rezka-ua.tv}
       - NODE_ENV=production
     networks: [internal]
     logging: *logging
@@ -40,7 +40,7 @@ services:
     environment:
       - PORT=4400
       - KODIK_TOKEN=${KODIK_TOKEN:-}
-      - KODIK_API_URL=${KODIK_API_URL:-https://kodikapi.com}
+      - KODIK_API_URL=${KODIK_API_URL:-https://kodik-api.com}
       - NODE_ENV=production
     networks: [internal]
     logging: *logging
