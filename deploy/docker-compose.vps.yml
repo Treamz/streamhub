@@ -2,6 +2,9 @@
 # runs there (addon-traefik-1, network addon_torrentio-network, resolver letsencrypt).
 # docker-compose.prod.yml brings its own Traefik on 80/443, which that host cannot take.
 #
+# Public address: https://streamhub.treamz.me — the Cloudflare Worker in deploy/worker forwards
+# Lampa's paths to LAMPA_HOST and the rest to STREMIO_HOST (cd deploy/worker && npx wrangler deploy).
+#
 # Run from /opt/streamhub:  docker compose -f deploy/docker-compose.vps.yml --env-file .env up -d --build
 # .env (created by hand, not in git): STREMIO_HOST, LAMPA_HOST, UA_PROXY_URL, TMDB_API_KEY, KODIK_TOKEN, KODIK_API_URL
 #

@@ -23,6 +23,10 @@ You are an autonomous coding agent working on **StreamHub**.
   - `docker-compose.prod.yml` adds Traefik with HTTPS + host routing (env: `CORE_HOST`, `STREMIO_HOST`, `LAMPA_HOST`, `ACME_EMAIL`).
   - `docker-compose.dev.yml` runs all services with bind mounts and `nodemon` (`npm run dev`), avoiding image rebuilds during development.
 
+## Deployment
+- VPS: `deploy/docker-compose.vps.yml` behind the shared Traefik there, deployed with `STREAMHUB_VPS=root@<ip> deploy/deploy.sh` (ships the committed HEAD). Secrets live in `/opt/streamhub/.env` on the VPS.
+- Public domain `streamhub.treamz.me` = Cloudflare Worker `deploy/worker/` (secrets `STREMIO_URL`, `LAMPA_URL`): `/plugin.js`, `/online_mod.js`, `/streams` → Lampa adapter, the rest → Stremio adapter.
+
 ## Dev notes
 - Dev scripts use `nodemon` to watch `src/` (and `static/` for Lampa). Start dev stack: `docker compose -f docker-compose.dev.yml up core stremio-adapter lampa-adapter rezka-provider kodik-provider miruro-provider lampa-ua-provider`.
 - Rezka provider accepts `href` or `query`, scrapes detail page to extract streams/subtitles from player config (mirror env-driven).

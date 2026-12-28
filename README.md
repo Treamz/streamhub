@@ -17,6 +17,11 @@ Modular backend platform that aggregates video streams from multiple sources and
 - `adapters/lampa-adapter/` — serves Lampa plugin JS (`/plugin.js`) and `/streams`; см. подробности в [lampa-adapter.md](lampa-adapter.md).
 - Compose files: `docker-compose.yml` (baseline), `docker-compose.prod.yml` (Traefik + HTTPS subdomains), `docker-compose.dev.yml` (bind mounts + nodemon for live dev).
 
+## Public instance
+- Stremio: https://streamhub.treamz.me/manifest.json
+- Lampa: https://streamhub.treamz.me/plugin.js (or `/online_mod.js`)
+- VPS stack: `deploy/docker-compose.vps.yml`, `STREAMHUB_VPS=root@<ip> deploy/deploy.sh`; the domain is the Cloudflare Worker in `deploy/worker/`.
+
 ## Quickstart
 1. Install Node.js >= 20.
 2. From the repo root run `npm install` to install dev tooling (lint/test tasks).
