@@ -1,0 +1,103 @@
+# StreamHub on the shared VPS (/opt/streamhub), behind the Traefik that already
+# runs there (addon-traefik-1, network addon_torrentio-network, resolver letsencrypt).
+# docker-compose.prod.yml brings its own Traefik on 80/443, which that host cannot take.
+#
+# Run from /opt/streamhub:  docker compose -f deploy/docker-compose.vps.yml --env-file .env up -d --build
+# .env (created by hand, not in git): STREMIO_HOST, LAMPA_HOST, UA_PROXY_URL, TMDB_API_KEY, KODIK_TOKEN, KODIK_API_URL
+#
+# Not here: sample-provider (mock data) and miruro-provider (its /proxy links
+# carry the internal host Core called it by, so clients cannot open them).
+name: streamhub
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "2" }
+
+services:
+  core:
+    build: ../core
+    environment:
+      - PORT=8080
+      - PROVIDERS=http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://lampa-ua-provider:4900/query
+      - NODE_ENV=production
+    depends_on: [rezka-provider, kodik-provider, lampa-ua-provider]
+    networks: [internal]
+    logging: *logging
+    restart: unless-stopped
+
+  rezka-provider:
+    build: ../providers/rezka-provider
+    environment:
+      - PORT=4100
+      - REZKA_BASE_URL=${REZKA_BASE_URL:-https://rezkaproxy.treamz.me}
+      - NODE_ENV=production
+    networks: [internal]
+    logging: *logging
+    restart: unless-stopped
+
+  kodik-provider:
+    build: ../providers/kodik-provider
+    environment:
+      - PORT=4400
+      - KODIK_TOKEN=${KODIK_TOKEN:-}
+      - KODIK_API_URL=${KODIK_API_URL:-https://kodikapi.com}
+      - NODE_ENV=production
+    networks: [internal]
+    logging: *logging
+    restart: unless-stopped
+
+  lampa-ua-provider:
+    build: ../providers/lampa-ua-provider
+    environment:
+      - PORT=4900
+      - LAMPA_UA_PUBLIC_URL=${LAMPA_UA_PUBLIC_URL:-https://ua-stremio.treamz.me}
+      - UA_PROXY_URL=${UA_PROXY_URL:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - LAMPA_UA_SOURCES=${LAMPA_UA_SOURCES:-}
+      - NODE_ENV=production
+    networks: [internal]
+    logging: *logging
+    restart: unless-stopped
+
+  stremio-adapter:
+    build: ../adapters/stremio-adapter
+    environment:
+      - PORT=7000
+      - CORE_URL=http://core:8080
+      - STREMIO_ID=org.streamhub
+      - STREMIO_NAME=StreamHub
+      - NODE_ENV=production
+    depends_on: [core]
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-stremio.entrypoints=websecure
+      - traefik.http.routers.streamhub-stremio.rule=Host(`${STREMIO_HOST}`)
+      - traefik.http.routers.streamhub-stremio.tls.certresolver=letsencrypt
+      - traefik.http.services.streamhub-stremio.loadbalancer.server.port=7000
+
+  lampa-adapter:
+    build: ../adapters/lampa-adapter
+    environment:
+      - PORT=7011
+      - CORE_URL=http://core:8080
+      - NODE_ENV=production
+    depends_on: [core]
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-lampa.entrypoints=websecure
+      - traefik.http.routers.streamhub-lampa.rule=Host(`${LAMPA_HOST}`)
+      - traefik.http.routers.streamhub-lampa.tls.certresolver=letsencrypt
+      - traefik.http.services.streamhub-lampa.loadbalancer.server.port=7011
+
+networks:
+  internal: {}
+  addon_torrentio-network:
+    external: true
