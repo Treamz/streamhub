@@ -74,7 +74,7 @@ const qualityOf = (res?: string) => {
 function toStream(src: MegaplaySource, series: boolean): Stream {
   return {
     id: `anikoto-${src.kind}`,
-    title: ['Anikoto', src.kind === 'dub' ? 'English дубляж' : 'Японська · субтитри', src.resolution].filter(Boolean).join(' · '),
+    title: [src.kind === 'dub' ? 'English дубляж' : 'Японська · субтитри', src.resolution].filter(Boolean).join(' · '),
     url: proxied(src.master),
     quality: qualityOf(src.resolution),
     source: 'Anikoto',
