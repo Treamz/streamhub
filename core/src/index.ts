@@ -160,6 +160,16 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     ...payload,
     imdb: imdbNormalized,
   };
+  // Some Stremio metadata numbers a long anime straight through (S1E60). Providers find
+  // episodes by season, so turn it into the season and episode Cinemeta lists (S3E12).
+  if (imdbNormalized && payload.season === 1 && payload.episode && payload.type !== 'movie') {
+    const mapped = await seasonEpisodeFromAbsolute(imdbNormalized, payload.episode).catch(() => null);
+    if (mapped) {
+      request.log.info({ imdb: imdbNormalized, from: `1:${payload.episode}`, to: `${mapped.season}:${mapped.episode}` }, 'absolute episode mapped');
+      normalizedPayload.season = mapped.season;
+      normalizedPayload.episode = mapped.episode;
+    }
+  }
 
   // A provider-native id only goes to the providers that declared its prefix.
   let targets = payload.id && !imdbNormalized && !payload.query
@@ -227,6 +237,41 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     providerErrors: Object.keys(errors).length ? errors : undefined,
   } satisfies ProviderResponse & { providerErrors?: Record<string, string> };
 });
+
+/* ---------- Absolute episode numbers ---------- */
+
+const CINEMETA_URL = (process.env.CINEMETA_URL ?? 'https://v3-cinemeta.strem.io').replace(/\/+$/, '');
+const seasonCache = new Map<string, { at: number; counts: Array<[number, number]> }>();
+
+/** Episode counts per regular season (season 0, the specials, left out), cached for 12 h. */
+async function seasonCounts(imdb: string): Promise<Array<[number, number]>> {
+  const hit = seasonCache.get(imdb);
+  if (hit && Date.now() - hit.at < 12 * 3600_000) return hit.counts;
+  const data = await fetchJson<{ meta?: { videos?: Array<{ season?: number; episode?: number }> } }>(
+    `${CINEMETA_URL}/meta/series/${imdb}.json`, {}, 4000,
+  );
+  const bySeason = new Map<number, number>();
+  for (const v of data.meta?.videos ?? []) {
+    if (!v.season || !v.episode) continue;
+    bySeason.set(v.season, Math.max(bySeason.get(v.season) ?? 0, v.episode));
+  }
+  const counts = [...bySeason.entries()].sort((a, b) => a[0] - b[0]);
+  seasonCache.set(imdb, { at: Date.now(), counts });
+  if (seasonCache.size > 5000) seasonCache.delete(seasonCache.keys().next().value!);
+  return counts;
+}
+
+/** S1E{n} past the end of season 1 → the season and episode it falls on; null when it is not that case. */
+async function seasonEpisodeFromAbsolute(imdb: string, absolute: number): Promise<{ season: number; episode: number } | null> {
+  const counts = await seasonCounts(imdb);
+  if (counts.length < 2 || counts[0][0] !== 1 || absolute <= counts[0][1]) return null;
+  let left = absolute;
+  for (const [season, count] of counts) {
+    if (left <= count) return { season, episode: left };
+    left -= count;
+  }
+  return null;
+}
 
 /* ---------- Catalogs and metadata ----------
  * A provider may describe what it can list: `GET {base}/catalogs` →
