@@ -227,7 +227,7 @@ fastify.post<{ Body: QueryRequest }>('/query', {
         return { endpoint, data };
       } catch (error) {
         const message = (error as Error).name === 'TimeoutError' || (error as Error).name === 'AbortError'
-          ? 'Timed out after 8s'
+          ? 'Timed out after 20s'
           : (error as Error).message;
         request.log.error({ err: error, endpoint }, 'Provider call failed');
         return { endpoint, error: message };
