@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query
+      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query,http://cloudstream-provider:5600/query
       - NODE_ENV=production
-    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider]
+    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider, cloudstream-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -176,6 +176,36 @@ services:
       - traefik.http.middlewares.streamhub-huhu-strip.stripprefix.prefixes=/huhu
       - traefik.http.services.streamhub-huhu.loadbalancer.server.port=5500
 
+  cloudstream-provider:
+    build: ../providers/cloudstream-provider
+    environment:
+      - PORT=5600
+      # CloudStream plugins (code) from these repo.json repositories only; more can be added
+      # with the admin routes (deploy/cloudstream-repo.sh), kept in the volume.
+      - CLOUDSTREAM_REPOS=${CLOUDSTREAM_REPOS:-https://raw.githubusercontent.com/redblacker8/storm-ext/refs/heads/builds/repo.json}
+      - CLOUDSTREAM_PUBLIC_URL=https://${STREMIO_HOST}/cs
+      - CLOUDSTREAM_SECRET=${CLOUDSTREAM_SECRET:-}
+      - CLOUDSTREAM_ADMIN_KEY=${CLOUDSTREAM_ADMIN_KEY:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - JAVA_OPTS=-Xmx640m
+    volumes:
+      - streamhub-cloudstream:/data
+    mem_limit: 1g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-cs.entrypoints=websecure
+      - traefik.http.routers.streamhub-cs.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/cs/hls`) || PathPrefix(`/cs/play`))
+      - traefik.http.routers.streamhub-cs.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-cs.middlewares=streamhub-cs-strip
+      - traefik.http.middlewares.streamhub-cs-strip.stripprefix.prefixes=/cs
+      - traefik.http.services.streamhub-cs.loadbalancer.server.port=5600
+
   kodik-provider:
     build: ../providers/kodik-provider
     environment:
@@ -244,6 +274,7 @@ services:
 
 volumes:
   streamhub-configs:
+  streamhub-cloudstream:
 
 networks:
   internal: {}

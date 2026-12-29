@@ -45,6 +45,7 @@
     streamhub_error: { ru: 'Сервер не ответил', uk: 'Сервер не відповів', en: 'The server did not answer' },
     streamhub_no_voice: { ru: 'Этой озвучки нет, выберите поток', uk: 'Цієї озвучки немає, виберіть потік', en: 'This voice is missing, pick a stream' },
     streamhub_set_sources: { ru: 'Источники', uk: 'Джерела', en: 'Sources' },
+    streamhub_set_sources_extra: { ru: 'CloudStream (выключены по умолчанию)', uk: 'CloudStream (вимкнені за замовчуванням)', en: 'CloudStream (off by default)' },
     streamhub_set_sources_off: { ru: 'Выключенные источники не опрашиваются', uk: 'Вимкнені джерела не опитуються', en: 'Sources that are off are not asked' },
     streamhub_set_sort: { ru: 'Сортировка потоков', uk: 'Сортування потоків', en: 'Stream order' },
     streamhub_set_sort_descr: { ru: 'Порядок потоков в списке серии или фильма', uk: 'Порядок потоків у списку серії чи фільму', en: 'The order of streams in an episode or film list' },
@@ -238,9 +239,12 @@
   var SETTINGS_ID = 'streamhub';
   var knownSources = [];
 
-  function sourceOn(id) {
+  /* A source marked defaultOff by its provider (CloudStream's plugins) stays off until turned on. */
+  function sourceOn(src) {
+    var def = !src.defaultOff;
     var v;
-    try { v = Lampa.Storage.get('streamhub_src_' + id, true); } catch (e) { v = true; }
+    try { v = Lampa.Storage.get('streamhub_src_' + src.id, def); } catch (e) { v = def; }
+    if (v === undefined || v === null || v === '') return def;
     return v !== false && v !== 'false' && v !== 0 && v !== '0';
   }
 
@@ -266,17 +270,19 @@
     return m ? -Number(m[1]) : 0;
   }
 
-  /* What /streams gets: the sources left on (only when some are off) and the user's modules. */
+  /* What /streams gets: the sources left on (only when the choice differs from the default set,
+     which the server applies by itself) and the user's modules. */
   function requestExtras() {
     var extra = {};
     if (knownSources.length) {
       var on = [];
-      var off = false;
+      var changed = false;
       for (var i = 0; i < knownSources.length; i++) {
-        if (sourceOn(knownSources[i].id)) on.push(knownSources[i].id);
-        else off = true;
+        var isOn = sourceOn(knownSources[i]);
+        if (isOn) on.push(knownSources[i].id);
+        if (isOn === Boolean(knownSources[i].defaultOff)) changed = true;
       }
-      if (off) extra.sources = on;
+      if (changed) extra.sources = on;
     }
     var mods = modules();
     if (mods.length) {
@@ -409,15 +415,21 @@
     xhrJson('GET', ORIGIN + '/streams/sources', null, 10000).then(function (data) {
       knownSources = data.sources || [];
       title('streamhub_set_sources');
-      for (var i = 0; i < knownSources.length; i++) {
+      // Sources that are on by default first; the off-by-default ones (CloudStream) under their own title.
+      var ordered = knownSources.filter(function (x) { return !x.defaultOff; }).concat(knownSources.filter(function (x) { return x.defaultOff; }));
+      var titled = false;
+      for (var i = 0; i < ordered.length; i++) {
         (function (src) {
+          if (src.defaultOff && !titled) { titled = true; title('streamhub_set_sources_extra'); }
           var text = SOURCE_TEXT[src.id];
+          var langs = (src.languages || []).join(', ').toUpperCase();
+          var descr = text ? text[lang()] || text.en : src.description || '';
           Lampa.SettingsApi.addParam({
             component: SETTINGS_ID,
-            param: { name: 'streamhub_src_' + src.id, type: 'trigger', 'default': true },
-            field: { name: src.name, description: (text ? text[lang()] || text.en : src.description || '') }
+            param: { name: 'streamhub_src_' + src.id, type: 'trigger', 'default': !src.defaultOff },
+            field: { name: src.name + (langs ? ' · ' + langs : ''), description: descr }
           });
-        })(knownSources[i]);
+        })(ordered[i]);
       }
       rest();
     }, rest);
