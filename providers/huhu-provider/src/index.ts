@@ -124,7 +124,11 @@ function hlsLink(url: string, h: string, file: string): string {
 function rewritePlaylist(text: string, base: string, h: string): string {
   const wrap = (ref: string) => {
     try {
-      const abs = new URL(ref, base).toString();
+      const url = new URL(ref, base);
+      // VOE's hls2-c playlists name segments bare ("seg-1-v1.m4s") while its CDN wants the
+      // playlist's token on them too: a relative name without a query gets the playlist's.
+      if (!/^[a-z]+:\/\//i.test(ref) && !ref.includes('?')) url.search = new URL(base).search;
+      const abs = url.toString();
       // Players pick the demuxer by the name, so a segment keeps its extension (.ts, .m4s…).
       const ext = /\.([a-z0-9]{2,4})$/i.exec(new URL(abs).pathname)?.[1]?.toLowerCase();
       return hlsLink(abs, h, ext === 'm3u8' ? 'index.m3u8' : `seg.${ext && ext !== 'html' ? ext : 'ts'}`);
