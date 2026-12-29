@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Copy01Icon, Delete02Icon, Globe02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { Copy01Icon, Delete02Icon, Globe02Icon, PlayCircleIcon, Tick02Icon } from '@hugeicons/core-free-icons';
 
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
@@ -388,6 +388,14 @@ export function App({ state }: { state: PageState }) {
               onClick={() => window.open(`https://web.stremio.com/#/addons?addon=${encodeURIComponent(url)}`, '_blank', 'noopener')}
             >
               <HugeiconsIcon icon={Globe02Icon} />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              reveal="Nuvio"
+              onClick={() => {
+                window.location.href = `nuvio://${url.replace(/^https?:\/\//, '')}`;
+              }}
+            >
+              <HugeiconsIcon icon={PlayCircleIcon} />
             </GlassButtonGroupItem>
           </GlassButtonGroup>
         </div>
