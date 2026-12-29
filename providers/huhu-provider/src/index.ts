@@ -125,7 +125,9 @@ function rewritePlaylist(text: string, base: string, h: string): string {
   const wrap = (ref: string) => {
     try {
       const abs = new URL(ref, base).toString();
-      return hlsLink(abs, h, /\.m3u8(\?|$)/i.test(abs) ? 'index.m3u8' : 'seg');
+      // Players pick the demuxer by the name, so a segment keeps its extension (.ts, .m4s…).
+      const ext = /\.([a-z0-9]{2,4})$/i.exec(new URL(abs).pathname)?.[1]?.toLowerCase();
+      return hlsLink(abs, h, ext === 'm3u8' ? 'index.m3u8' : `seg.${ext && ext !== 'html' ? ext : 'ts'}`);
     } catch {
       return ref;
     }
