@@ -4,7 +4,7 @@
 #
 #   deploy/module/deploy-module.sh <provider> <user@host> [domain]
 #
-#   provider  rezka | kodik | miruro | lampa-ua | sweetfox | anikoto | cinejoy | huhu | anime | cloudstream
+#   provider  rezka | kodik | miruro | lampa-ua | sweetfox | anikoto | cinejoy | huhu | anime | cloudstream | ru
 #   domain    optional: a name pointed at the server; Caddy then serves it over HTTPS on 443
 #             (ports 80 and 443 must be free). Without it the module answers on
 #             http://<host>:<port> (the provider's own port).
@@ -33,10 +33,11 @@ case "$NAME" in
   cinejoy) PUBVAR=CINEJOY_PUBLIC_URL ;;
   huhu) PUBVAR=HUHU_PUBLIC_URL ;;
   cloudstream) PUBVAR=CLOUDSTREAM_PUBLIC_URL ;;
+  ru) PUBVAR=RU_PUBLIC_URL ;;
   *) PUBVAR="" ;;
 esac
 SECRETVAR=""
-case "$NAME" in sweetfox|anikoto|cinejoy|huhu|cloudstream) SECRETVAR="$(echo "$NAME" | tr a-z A-Z)_SECRET" ;; esac
+case "$NAME" in sweetfox|anikoto|cinejoy|huhu|cloudstream|ru) SECRETVAR="$(echo "$NAME" | tr a-z A-Z)_SECRET" ;; esac
 
 ssh -o BatchMode=yes "$HOST" "command -v docker >/dev/null || { echo 'docker is not installed on $HOST'; exit 1; }; mkdir -p $DIR/app"
 # providers/ is a submodule: the module comes from the commit the main repository points it at.

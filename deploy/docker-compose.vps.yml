@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query,http://cloudstream-provider:5600/query
+      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query,http://cloudstream-provider:5600/query,http://ru-provider:5800/query
       - NODE_ENV=production
-    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider, cloudstream-provider]
+    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider, cloudstream-provider, ru-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -205,6 +205,29 @@ services:
       - traefik.http.routers.streamhub-cs.middlewares=streamhub-cs-strip
       - traefik.http.middlewares.streamhub-cs-strip.stripprefix.prefixes=/cs
       - traefik.http.services.streamhub-cs.loadbalancer.server.port=5600
+
+  ru-provider:
+    build: ../providers/ru-provider
+    environment:
+      - PORT=5800
+      # Collaps (UA-bound segments), HDVB (IP-bound) and VK (srcIp) all go through /ru/play and /ru/hls.
+      - RU_PUBLIC_URL=https://${STREMIO_HOST}/ru
+      - RU_SECRET=${RU_SECRET:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - KODIK_TOKEN=${KODIK_TOKEN:-}
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-ru.entrypoints=websecure
+      - traefik.http.routers.streamhub-ru.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/ru/hls`) || PathPrefix(`/ru/play`))
+      - traefik.http.routers.streamhub-ru.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-ru.middlewares=streamhub-ru-strip
+      - traefik.http.middlewares.streamhub-ru-strip.stripprefix.prefixes=/ru
+      - traefik.http.services.streamhub-ru.loadbalancer.server.port=5800
 
   kodik-provider:
     build: ../providers/kodik-provider
