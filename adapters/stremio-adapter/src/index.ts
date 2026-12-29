@@ -39,7 +39,7 @@ const manifest = {
   id: ADDON_ID,
   version: '0.1.0',
   name: ADDON_NAME,
-  description: 'Українські озвучки (AnimeON, UAKino, UAFlix та інші), HDRezka і Kodik в одному аддоні.',
+  description: 'Streams from several sources in one addon. Choose sources, catalogs and quality on the settings page.',
   logo: LOGO || (PUBLIC_URL ? `${PUBLIC_URL}/logo.png` : ''),
   resources: ['catalog', 'stream'] as Array<string | { name: string; types: string[]; idPrefixes: string[] }>,
   types: ['movie', 'series'],
@@ -103,7 +103,7 @@ async function buildManifest(config: AddonConfig) {
   return {
     ...manifest,
     description: picked.length
-      ? `Джерела: ${picked.map((x) => x.name).join(', ')}.${customised ? '' : ' Налаштуйте джерела, каталоги й якість на сторінці налаштувань.'}`
+      ? `Sources: ${picked.map((x) => x.name).join(', ')}.${customised ? '' : ' Choose sources, catalogs and quality on the settings page.'}`
       : manifest.description,
     catalogs,
     resources: [
