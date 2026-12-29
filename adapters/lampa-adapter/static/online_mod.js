@@ -479,7 +479,7 @@
       var w = watched();
       for (var i = 0; i < list.length; i++) {
         (function (s) {
-          var el = card({ title: s.voice, info: [s.site], quality: s.quality, image: image, hash: h });
+          var el = card({ title: s.voice, info: [s.site, s.player], quality: s.quality, image: image, hash: h });
           el.on('hover:enter', function () { playFilm(s); });
           if (!last && w && w.title === streamTitle(s)) last = el[0];
           scroll.append(el);
@@ -605,7 +605,7 @@
     function pickStream(list, done) {
       var items = [];
       for (var i = 0; i < list.length; i++) {
-        items.push({ title: list[i].voice, subtitle: list[i].site + (list[i].quality ? ' · ' + list[i].quality : ''), stream: list[i] });
+        items.push({ title: list[i].voice, subtitle: [list[i].site, list[i].player, list[i].quality].filter(Boolean).join(' · '), stream: list[i] });
       }
       Lampa.Select.show({
         title: t('streamhub_streams'),

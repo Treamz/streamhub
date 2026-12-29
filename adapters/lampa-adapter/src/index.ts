@@ -24,13 +24,16 @@ interface Stream {
 function describe(s: Stream) {
   const parts = (s.source ?? '').split(' · ').map((x) => x.trim()).filter(Boolean);
   const site = parts[0] || 'StreamHub';
-  const raw = parts.length > 1 ? parts.slice(1) : (s.title ?? '').split(' · ');
+  // lampa-ua: "site · voice · player"; the player (Ashdi, Moon, HDVB…) is kept apart so a
+  // remembered voice still matches when another player carries it.
+  const player = parts.length > 2 ? parts[parts.length - 1] : undefined;
+  const raw = parts.length > 1 ? parts.slice(1, player ? -1 : undefined) : (s.title ?? '').split(' · ');
   const voice = raw
     .map((x) => x.replace(/🔊/g, '').trim())
     .filter((x) => x && !/^\d{3,4}p$/i.test(x) && !/^\d{3,4}x\d{3,4}$/i.test(x) && !/^(серія|серия|episode)\s*\d+$/i.test(x))
     .join(' · ');
   const quality = s.quality ?? (s.title ?? '').match(/\b(2160|1080|720|480|360)p\b/i)?.[0] ?? (/(\d{3,4})x(\d{3,4})/.exec(s.title ?? '') ? `${/x(\d{3,4})/.exec(s.title ?? '')![1]}p` : undefined);
-  return { site, voice: voice || site, quality, headers: s.behaviorHints?.proxyHeaders?.request };
+  return { site, voice: voice || site, player, quality, headers: s.behaviorHints?.proxyHeaders?.request };
 }
 
 interface CoreResponse {
