@@ -4,9 +4,10 @@
 # The VPS address is not stored in the repo:  STREAMHUB_VPS=root@<ip> deploy/deploy.sh
 # /opt/streamhub/.env is created on the VPS by hand (see deploy/docker-compose.vps.yml).
 #
-# Only the services whose directory changed since the deployed REVISION are rebuilt and
-# restarted: a restart cuts every stream that goes through that service (Traefik answers 404
-# while it is down), and git archive gives every file a new mtime, so a plain
+# Only the services whose directory changed since the deployed REVISION are rebuilt, and each
+# one is rolled onto its new container (deploy/roll.sh) instead of restarted in place: the new
+# container starts beside the old one and takes the traffic only after it answers /health, so
+# an open stream is not cut. git archive gives every file a new mtime, so a plain
 # `up --build` would rebuild and restart them all. A change to deploy/ or to anything outside
 # core/, providers/ and adapters/ redeploys everything. ALL=1 forces that too.
 #
@@ -73,7 +74,8 @@ elif [ -n "$services" ]; then
     echo "Changed directories are not services in the VPS stack: nothing restarted"
   else
     echo "Rebuilding:$pick"
-    ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && $COMPOSE up -d --build --no-deps $pick && $COMPOSE ps"
+    for s in $pick; do ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && sh deploy/roll.sh $s"; done
+    ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && $COMPOSE ps"
   fi
 else
   echo "Rebuilding everything"
