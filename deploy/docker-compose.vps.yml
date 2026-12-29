@@ -260,6 +260,7 @@ services:
       - CORE_URL=http://core:8080
       - STREMIO_ID=org.streamhub
       - STREMIO_NAME=StreamHub
+      - STREMIO_PUBLIC_URL=https://${STREMIO_HOST}
       - NODE_ENV=production
       # Saved configurations (the c=<id> links with the users' own modules) outlive rebuilds.
       - CONFIG_DIR=/data/configs

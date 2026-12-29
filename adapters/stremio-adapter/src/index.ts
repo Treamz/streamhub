@@ -9,6 +9,8 @@ const CORE_URL = process.env.CORE_URL ?? 'http://core:8080';
 const ADDON_ID = process.env.STREMIO_ID ?? 'org.streamhub';
 const ADDON_NAME = process.env.STREMIO_NAME ?? 'StreamHub';
 const LOGO = process.env.STREMIO_LOGO ?? '';
+/** Public base of this adapter (the manifest's logo must be an absolute URL). */
+const PUBLIC_URL = (process.env.STREMIO_PUBLIC_URL ?? '').replace(/\/+$/, '');
 
 // Stremio puts catalog extras (an URL-encoded Cyrillic search) in one path segment.
 const fastify = Fastify({ logger: true, maxParamLength: 2000 });
@@ -38,7 +40,7 @@ const manifest = {
   version: '0.1.0',
   name: ADDON_NAME,
   description: 'Українські озвучки (AnimeON, UAKino, UAFlix та інші), HDRezka і Kodik в одному аддоні.',
-  logo: LOGO,
+  logo: LOGO || (PUBLIC_URL ? `${PUBLIC_URL}/logo.png` : ''),
   resources: ['catalog', 'stream'] as Array<string | { name: string; types: string[]; idPrefixes: string[] }>,
   types: ['movie', 'series'],
   catalogs: [
@@ -482,6 +484,12 @@ async function rdInfo(id: string, token: string) {
   if (!res.ok) throw new Error(`RD info ${res.status}`);
   return (await res.json()) as { files: { id: number; path: string; bytes: number }[]; links?: string[] };
 }
+
+fastify.get('/logo.png', async (_request, reply) => {
+  const asset = await readWebAsset('logo.png');
+  if (!asset) return reply.code(404).send({ err: 'not found' });
+  return reply.type(asset.type).header('Cache-Control', 'public, max-age=86400').send(asset.body);
+});
 
 fastify.get('/health', async () => ({ status: 'ok' }));
 
