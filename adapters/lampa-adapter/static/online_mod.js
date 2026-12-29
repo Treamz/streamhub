@@ -778,7 +778,8 @@
       for (var n = 1; n <= count; n++) jobs.push(tmdb('tv/' + movie.id + '/season/' + n).catch(function () { return { episodes: [] }; }));
       return Promise.all(jobs).then(function (list) {
         tmdbAll = [];
-        for (var i = 0; i < list.length; i++) tmdbAll = tmdbAll.concat(list[i].episodes || []);
+        // Lampa cuts a long season itself and keeps the whole one in episodes_original.
+        for (var i = 0; i < list.length; i++) tmdbAll = tmdbAll.concat(list[i].episodes_original || list[i].episodes || []);
         return tmdbAll;
       });
     }
