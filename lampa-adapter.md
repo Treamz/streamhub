@@ -5,6 +5,10 @@
 ## Эндпоинты
 - `GET /online_mod.js` и `GET /plugin.js` — один и тот же плагин (старые установки указывают на `/plugin.js`).
 - `GET /streams?imdb=&query=&season=&episode=&year=&type=movie|series` — прокси к Core (`POST /query`). Возвращает `{ streams: [...] }`: поля Core плюс `site` (UAKino, HDRezka, SweetFox…), `voice` (озвучка или сервер, без разрешения и пометок звука), `player` (Ashdi, Moon, HDVB… — у lampa-ua, где `source` = «сайт · озвучка · плеер»), `quality`, `headers`.
+- `POST /streams` — то же с JSON-телом и ещё `sources` (включённые источники) и `modules` (`[{url, key}]`, модули пользователя). Плагин ходит только так: ключи модулей не попадают в URL и логи.
+- `GET /streams/sources` — все переключаемые источники (из Core `GET /catalogs`), для настроек плагина.
+- `POST /streams/check` — проверка модуля `{url, key}` через Core `/modules/check` (адрес, namespace, источники).
+- Пути новых маршрутов начинаются с `/streams/`, потому что Worker отдаёт адаптеру Lampa только `/plugin.js`, `/online_mod.js` и `/streams…`.
 - `GET /health` — проверка живости.
 
 ## Плагин (`static/online_mod.js`)
@@ -17,6 +21,7 @@
 - Фильм: каждый поток — карточка (озвучка, сайт ● плеер, качество).
 - Выбор (сайт, озвучка, сезон) и последний просмотр хранятся в `Lampa.Storage` (`streamhub_choice`, `streamhub_watched`, по 300 карточек).
 - IMDb id сериала берётся из TMDB `tv/{id}/external_ids`; без него — поиск по оригинальному названию.
+- Настройки Lampa → **StreamHub** (`Lampa.SettingsApi`): переключатель на каждый источник (`streamhub_src_<id>`, список с сервера, описания на языке Lampa), сортировка потоков (`streamhub_sort`: по источнику или по качеству) и «Мои модули» (`streamhub_modules`: добавить — адрес, потом ключ, проверка на сервере; убрать). Выключенные источники не опрашиваются; источники модулей (с namespace) всегда включены.
 - Текст на русском, украинском или английском по языку Lampa.
 - ES5, без сборки: работает на старых ТВ (Tizen, webOS, Android TV).
 
