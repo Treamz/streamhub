@@ -8,7 +8,6 @@ import {
   Delete02Icon,
   DragDropVerticalIcon,
   Globe02Icon,
-  PlayCircleIcon,
   Search01Icon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons';
@@ -673,17 +672,25 @@ export function App({ state }: { state: PageState }) {
 
       <div className="fixed inset-x-0 bottom-0 z-10 px-4 pt-6 pb-[calc(16px+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-2xl items-center gap-2">
-          <GlassButton
-            size="lg"
-            material="tinted"
-            className="flex-1 bg-violet-600 text-white"
-            disabled={none || saving}
-            onClick={() => {
-              window.location.href = `stremio://${url.replace(/^https?:\/\//, '')}`;
-            }}
-          >
-            {T.install}
-          </GlassButton>
+          {/* Two installs side by side: Stremio and Nuvio take the same manifest link. */}
+          {([
+            ['Stremio', 'stremio', 'bg-violet-600'],
+            ['Nuvio', 'nuvio', 'bg-sky-600'],
+          ] as const).map(([app, scheme, color]) => (
+            <GlassButton
+              key={app}
+              size="lg"
+              material="tinted"
+              className={`min-w-0 flex-1 ${color} text-white`}
+              disabled={none || saving}
+              onClick={() => {
+                window.location.href = `${scheme}://${url.replace(/^https?:\/\//, '')}`;
+              }}
+            >
+              <span className="hidden sm:inline">{T.installIn} </span>
+              {app}
+            </GlassButton>
+          ))}
           <GlassButtonGroup size="lg" aria-label={T.actions} disabled={saving}>
             <GlassButtonGroupItem reveal={copied ? T.copied : T.copy} onClick={copy}>
               <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} />
@@ -693,14 +700,6 @@ export function App({ state }: { state: PageState }) {
               onClick={() => window.open(`https://web.stremio.com/#/addons?addon=${encodeURIComponent(url)}`, '_blank', 'noopener')}
             >
               <HugeiconsIcon icon={Globe02Icon} />
-            </GlassButtonGroupItem>
-            <GlassButtonGroupItem
-              reveal="Nuvio"
-              onClick={() => {
-                window.location.href = `nuvio://${url.replace(/^https?:\/\//, '')}`;
-              }}
-            >
-              <HugeiconsIcon icon={PlayCircleIcon} />
             </GlassButtonGroupItem>
           </GlassButtonGroup>
         </div>

@@ -8,7 +8,7 @@ type Keys =
   | 'catalogsH' | 'catalogsHint' | 'movies' | 'series' | 'searchTag'
   | 'qualityH' | 'qualityHint' | 'q480' | 'qUnknown'
   | 'sortH' | 'sortHint' | 'sortSource' | 'sortQuality'
-  | 'linkH' | 'linkHint' | 'install' | 'copy' | 'copied' | 'copyPrompt' | 'web' | 'language' | 'actions'
+  | 'linkH' | 'linkHint' | 'install' | 'installIn' | 'copy' | 'copied' | 'copyPrompt' | 'web' | 'language' | 'actions'
   | 'modulesH' | 'modulesHint' | 'moduleUrl' | 'moduleKey' | 'add' | 'checking' | 'remove' | 'moduleDown' | 'moduleAlways' | 'saving' | 'saveFailed' | 'moduleDup' | 'moduleMax'
   | 'searchPh' | 'clear' | 'filterLang' | 'filterKind' | 'kindMovie' | 'kindSeries' | 'kindAnime' | 'onlyOn' | 'resetFilters'
   | 'countOn' | 'shownOn' | 'shownOff' | 'noMatch' | 'expand' | 'collapse' | 'groupSwitch'
@@ -23,7 +23,7 @@ export const TEXT: Record<Lang, Record<Keys, string>> = {
     qualityH: 'Quality', qualityHint: 'Streams of the qualities you untick are hidden.', q480: '480p and lower', qUnknown: 'Unmarked',
     sortH: 'Sorting', sortHint: 'The order of streams under a title.', sortSource: 'By source', sortQuality: 'By quality',
     linkH: 'Link', linkHint: 'The manifest address with these settings.',
-    install: 'Install', copy: 'Copy', copied: 'Copied', copyPrompt: 'Copy the address', web: 'Stremio Web', language: 'Language', actions: 'Other ways to install',
+    install: 'Install', installIn: 'Install in', copy: 'Copy', copied: 'Copied', copyPrompt: 'Copy the address', web: 'Stremio Web', language: 'Language', actions: 'Other ways to install',
     modulesH: 'Your modules', modulesHint: 'StreamHub modules running on your own servers, by address. Their sources and catalogs join the lists above.',
     moduleUrl: 'https://server or http://IP:port', moduleKey: 'Key, if any', add: 'Add', checking: 'Checking…', remove: 'Remove',
     moduleDown: 'Not answering right now', moduleAlways: 'No sources to switch: always asked', saving: 'Saving the settings…', saveFailed: 'Could not save the settings. Try again.',
@@ -43,7 +43,7 @@ export const TEXT: Record<Lang, Record<Keys, string>> = {
     qualityH: 'Якість', qualityHint: 'Потоки якостей без позначки приховуються.', q480: '480p і нижче', qUnknown: 'Без позначки',
     sortH: 'Сортування', sortHint: 'Порядок потоків під назвою.', sortSource: 'За джерелом', sortQuality: 'За якістю',
     linkH: 'Посилання', linkHint: 'Адреса маніфесту з цими налаштуваннями.',
-    install: 'Встановити', copy: 'Копіювати', copied: 'Скопійовано', copyPrompt: 'Скопіюйте адресу', web: 'Stremio Web', language: 'Мова', actions: 'Інші способи встановлення',
+    install: 'Встановити', installIn: 'Встановити в', copy: 'Копіювати', copied: 'Скопійовано', copyPrompt: 'Скопіюйте адресу', web: 'Stremio Web', language: 'Мова', actions: 'Інші способи встановлення',
     modulesH: 'Ваші модулі', modulesHint: 'Модулі StreamHub на ваших серверах, за адресою. Їхні джерела й каталоги додаються до списків вище.',
     moduleUrl: 'https://сервер або http://IP:порт', moduleKey: 'Ключ, якщо є', add: 'Додати', checking: 'Перевірка…', remove: 'Прибрати',
     moduleDown: 'Зараз не відповідає', moduleAlways: 'Без перемикачів джерел: опитується завжди', saving: 'Зберігаємо налаштування…', saveFailed: 'Не вдалося зберегти налаштування. Спробуйте ще раз.',
@@ -63,7 +63,7 @@ export const TEXT: Record<Lang, Record<Keys, string>> = {
     qualityH: 'Качество', qualityHint: 'Потоки качеств без галочки скрываются.', q480: '480p и ниже', qUnknown: 'Без пометки',
     sortH: 'Сортировка', sortHint: 'Порядок потоков под названием.', sortSource: 'По источнику', sortQuality: 'По качеству',
     linkH: 'Ссылка', linkHint: 'Адрес манифеста с этими настройками.',
-    install: 'Установить', copy: 'Копировать', copied: 'Скопировано', copyPrompt: 'Скопируйте адрес', web: 'Stremio Web', language: 'Язык', actions: 'Другие способы установки',
+    install: 'Установить', installIn: 'Установить в', copy: 'Копировать', copied: 'Скопировано', copyPrompt: 'Скопируйте адрес', web: 'Stremio Web', language: 'Язык', actions: 'Другие способы установки',
     modulesH: 'Ваши модули', modulesHint: 'Модули StreamHub на ваших серверах, по адресу. Их источники и каталоги добавляются в списки выше.',
     moduleUrl: 'https://сервер или http://IP:порт', moduleKey: 'Ключ, если есть', add: 'Добавить', checking: 'Проверка…', remove: 'Убрать',
     moduleDown: 'Сейчас не отвечает', moduleAlways: 'Без переключателей источников: опрашивается всегда', saving: 'Сохраняем настройки…', saveFailed: 'Не удалось сохранить настройки. Попробуйте ещё раз.',
