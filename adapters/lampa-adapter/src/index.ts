@@ -62,29 +62,41 @@ fastify.get('/online_mod.js', async (_req, reply) => {
   reply.type('application/javascript').send(js);
 });
 
-fastify.get('/streams', async (request, reply) => {
-  const { imdb, query, season, episode, year, type } = request.query as Record<string, string | undefined>;
-  if (!imdb && !query) {
-    // Gracefully return empty to avoid client errors when plugin lacks context
-    return { streams: [] };
-  }
+interface StreamsQuery {
+  imdb?: string;
+  query?: string;
+  season?: string | number;
+  episode?: string | number;
+  year?: string | number;
+  type?: string;
+  /** Source ids the user left on in the plugin's settings; unset = all. */
+  sources?: string[];
+  /** The user's own modules (plugin settings): sent in a POST body, never in the URL. */
+  modules?: Array<{ url: string; key?: string }>;
+}
+
+async function streams(q: StreamsQuery, request: any, reply: any) {
+  if (!q.imdb && !q.query) return { streams: [] };
+  const num = (v?: string | number) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
   try {
     const payload = {
-      imdb,
-      query,
-      season: season ? Number(season) : undefined,
-      episode: episode ? Number(episode) : undefined,
-      year: year ? Number(year) : undefined,
-      type: type === 'movie' || type === 'series' ? type : undefined,
+      imdb: q.imdb || undefined,
+      query: q.query || undefined,
+      season: num(q.season),
+      episode: num(q.episode),
+      year: num(q.year),
+      type: q.type === 'movie' || q.type === 'series' ? q.type : undefined,
+      ...(Array.isArray(q.sources) && q.sources.length ? { sources: q.sources.map(String).slice(0, 100) } : {}),
+      ...(Array.isArray(q.modules) && q.modules.length
+        ? { modules: q.modules.slice(0, 5).filter((m) => m && typeof m.url === 'string').map((m) => ({ url: m.url, ...(m.key ? { key: String(m.key) } : {}) })) }
+        : {}),
     };
     const res = await fetch(`${CORE_URL}/query`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      throw new Error(`Core responded with ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`Core responded with ${res.status}`);
     const data = (await res.json()) as CoreResponse;
     return { streams: (data.streams ?? []).map((s) => ({ ...s, ...describe(s) })) };
   } catch (err) {
@@ -92,6 +104,35 @@ fastify.get('/streams', async (request, reply) => {
     reply.code(502);
     return { error: (err as Error).message };
   }
+}
+
+fastify.get('/streams', async (request, reply) => {
+  const q = request.query as Record<string, string | undefined>;
+  return streams({ ...q, sources: q.sources ? q.sources.split(',') : undefined, modules: undefined }, request, reply);
+});
+
+fastify.post('/streams', async (request, reply) => streams((request.body ?? {}) as StreamsQuery, request, reply));
+
+// The plugin's settings: every source users can switch, from Core's providers.
+fastify.get('/streams/sources', async (_request, reply) => {
+  const res = await fetch(`${CORE_URL}/catalogs`);
+  if (!res.ok) return reply.code(502).send({ sources: [] });
+  const data = (await res.json()) as { providers?: Array<{ id: string; name: string; sources: Array<{ id: string; name: string; description?: string; anime?: boolean }> }> };
+  return { sources: (data.providers ?? []).flatMap((p) => p.sources.map((x) => ({ ...x, provider: p.id }))) };
+});
+
+// The plugin's settings: check a module address before saving it (Core reaches it safely).
+fastify.post('/streams/check', async (request, reply) => {
+  const body = (request.body ?? {}) as { url?: unknown; key?: unknown };
+  if (typeof body.url !== 'string' || body.url.length > 500 || (body.key !== undefined && typeof body.key !== 'string')) {
+    return reply.code(400).send({ ok: false, error: 'bad request' });
+  }
+  const res = await fetch(`${CORE_URL}/modules/check`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: body.url, ...(body.key ? { key: body.key } : {}) }),
+  });
+  return reply.code(res.status).send(await res.json());
 });
 
 fastify.listen({ port: PORT, host: '0.0.0.0' })

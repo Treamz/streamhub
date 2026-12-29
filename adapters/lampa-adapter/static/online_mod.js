@@ -43,7 +43,46 @@
     streamhub_continue: { ru: 'Продолжить', uk: 'Продовжити', en: 'Continue' },
     streamhub_nothing_watched: { ru: 'Вы ещё не смотрели', uk: 'Ви ще не дивилися', en: 'Not watched yet' },
     streamhub_error: { ru: 'Сервер не ответил', uk: 'Сервер не відповів', en: 'The server did not answer' },
-    streamhub_no_voice: { ru: 'Этой озвучки нет, выберите поток', uk: 'Цієї озвучки немає, виберіть потік', en: 'This voice is missing, pick a stream' }
+    streamhub_no_voice: { ru: 'Этой озвучки нет, выберите поток', uk: 'Цієї озвучки немає, виберіть потік', en: 'This voice is missing, pick a stream' },
+    streamhub_set_sources: { ru: 'Источники', uk: 'Джерела', en: 'Sources' },
+    streamhub_set_sources_off: { ru: 'Выключенные источники не опрашиваются', uk: 'Вимкнені джерела не опитуються', en: 'Sources that are off are not asked' },
+    streamhub_set_sort: { ru: 'Сортировка потоков', uk: 'Сортування потоків', en: 'Stream order' },
+    streamhub_set_sort_descr: { ru: 'Порядок потоков в списке серии или фильма', uk: 'Порядок потоків у списку серії чи фільму', en: 'The order of streams in an episode or film list' },
+    streamhub_sort_source: { ru: 'По источнику', uk: 'За джерелом', en: 'By source' },
+    streamhub_sort_quality: { ru: 'По качеству, лучшее сверху', uk: 'За якістю, найкраща вгорі', en: 'By quality, best first' },
+    streamhub_set_modules: { ru: 'Мои модули', uk: 'Мої модулі', en: 'My modules' },
+    streamhub_set_modules_descr: { ru: 'Модули StreamHub на ваших серверах: адрес и ключ. Их потоки добавляются к остальным', uk: 'Модулі StreamHub на ваших серверах: адреса й ключ. Їхні потоки додаються до решти', en: 'StreamHub modules on your own servers: address and key. Their streams join the others' },
+    streamhub_modules_count: { ru: 'Подключено: ', uk: 'Підключено: ', en: 'Added: ' },
+    streamhub_module_add: { ru: 'Добавить модуль', uk: 'Додати модуль', en: 'Add a module' },
+    streamhub_module_url: { ru: 'Адрес модуля (https://сервер или http://IP:порт)', uk: 'Адреса модуля (https://сервер або http://IP:порт)', en: 'Module address (https://server or http://IP:port)' },
+    streamhub_module_key: { ru: 'Ключ модуля (пусто, если нет)', uk: 'Ключ модуля (порожньо, якщо немає)', en: 'Module key (empty if none)' },
+    streamhub_module_checking: { ru: 'Проверяем модуль…', uk: 'Перевіряємо модуль…', en: 'Checking the module…' },
+    streamhub_module_added: { ru: 'Модуль добавлен: ', uk: 'Модуль додано: ', en: 'Module added: ' },
+    streamhub_module_failed: { ru: 'Модуль не подключился: ', uk: 'Модуль не підключився: ', en: 'The module did not connect: ' },
+    streamhub_module_remove: { ru: 'Убрать модуль', uk: 'Прибрати модуль', en: 'Remove the module' },
+    streamhub_module_removed: { ru: 'Модуль убран', uk: 'Модуль прибрано', en: 'Module removed' },
+    streamhub_module_dup: { ru: 'Этот модуль уже добавлен', uk: 'Цей модуль уже додано', en: 'This module is already added' },
+    streamhub_module_max: { ru: 'Не больше 5 модулей', uk: 'Не більше 5 модулів', en: 'Up to 5 modules' },
+    streamhub_cancel: { ru: 'Отмена', uk: 'Скасувати', en: 'Cancel' }
+  };
+
+  /* Source descriptions by id, in the app's language (the server's are in one language). */
+  var SOURCE_TEXT = {
+    animeon: { en: 'Anime in Ukrainian: search, dubs, episodes', uk: 'Аніме українською: пошук, озвучки, серії', ru: 'Аниме на украинском: поиск, озвучки, серии' },
+    uakino: { en: 'Films, series, cartoons in Ukrainian', uk: 'Фільми, серіали, мультфільми', ru: 'Фильмы, сериалы, мультфильмы на украинском' },
+    uaserials: { en: 'Series and films in Ukrainian', uk: 'Серіали й фільми', ru: 'Сериалы и фильмы на украинском' },
+    uaflix: { en: 'Films, series, anime in Ukrainian', uk: 'Фільми, серіали, аніме', ru: 'Фильмы, сериалы, аниме на украинском' },
+    eneyida: { en: 'Films and series in Ukrainian', uk: 'Фільми й серіали', ru: 'Фильмы и сериалы на украинском' },
+    uafilm: { en: 'Films and series in Ukrainian (klonua)', uk: 'Фільми й серіали (klonua)', ru: 'Фильмы и сериалы на украинском (klonua)' },
+    kinotron: { en: 'Films and series in Ukrainian', uk: 'Фільми й серіали', ru: 'Фильмы и сериалы на украинском' },
+    anitube: { en: 'Anime in Ukrainian: dubs, Ashdi/Moon players', uk: 'Аніме: озвучки, плеєри Ashdi/Moon', ru: 'Аниме на украинском: озвучки, плееры Ashdi/Moon' },
+    animeua: { en: 'Anime in Ukrainian', uk: 'Аніме', ru: 'Аниме на украинском' },
+    rezka: { en: 'Films and series, Russian dubs', uk: 'Фільми й серіали, російська озвучка', ru: 'Фильмы и сериалы, русская озвучка' },
+    kodik: { en: 'Anime, films and series, Russian dubs', uk: 'Аніме, фільми й серіали, російська озвучка', ru: 'Аниме, фильмы и сериалы, русская озвучка' },
+    miruro: { en: 'Anime in English: subtitles and dub', uk: 'Аніме англійською: субтитри та дубляж', ru: 'Аниме на английском: субтитры и дубляж' },
+    anikoto: { en: 'Anime in English: subtitles and dub', uk: 'Аніме англійською: субтитри та дубляж', ru: 'Аниме на английском: субтитры и дубляж' },
+    sweetfox: { en: 'Films and series in English, up to 4K', uk: 'Фільми та серіали англійською, до 4K', ru: 'Фильмы и сериалы на английском, до 4K' },
+    cinejoy: { en: 'Films and series in English, up to 4K', uk: 'Фільми та серіали англійською, до 4K', ru: 'Фильмы и сериалы на английском, до 4K' }
   };
 
   function lang() {
@@ -192,34 +231,194 @@
     try { Lampa.Noty.show(String(text)); } catch (e) {}
   }
 
-  /* /streams, with a little cache: the same episode is asked on focus and again on Enter. */
-  var streamCache = {};
-  function fetchStreams(q) {
-    var params = [];
-    var k;
-    for (k in q) if (q.hasOwnProperty(k) && q[k] !== undefined && q[k] !== null && q[k] !== '') params.push(k + '=' + encodeURIComponent(q[k]));
-    var url = ORIGIN + '/streams?' + params.join('&');
-    var hit = streamCache[url];
-    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.promise;
-    var promise = new Promise(function (resolve, reject) {
+  /* ---------- Settings: sources, order, the user's modules ---------- */
+
+  var SETTINGS_ID = 'streamhub';
+  var knownSources = [];
+
+  function sourceOn(id) {
+    var v;
+    try { v = Lampa.Storage.get('streamhub_src_' + id, true); } catch (e) { v = true; }
+    return v !== false && v !== 'false' && v !== 0 && v !== '0';
+  }
+
+  function modules() {
+    var v;
+    try { v = Lampa.Storage.get('streamhub_modules', '[]'); } catch (e) { v = []; }
+    if (typeof v === 'string') { try { v = JSON.parse(v || '[]'); } catch (e2) { v = []; } }
+    return Object.prototype.toString.call(v) === '[object Array]' ? v : [];
+  }
+
+  function saveModules(list) {
+    try { Lampa.Storage.set('streamhub_modules', list); } catch (e) {}
+  }
+
+  function sortByQuality() {
+    var v = 'source';
+    try { v = Lampa.Storage.get('streamhub_sort', 'source'); } catch (e) {}
+    return v === 'quality';
+  }
+
+  function qualityRank(q) {
+    var m = /(\d{3,4})p/i.exec(String(q || ''));
+    return m ? -Number(m[1]) : 0;
+  }
+
+  /* What /streams gets: the sources left on (only when some are off) and the user's modules. */
+  function requestExtras() {
+    var extra = {};
+    if (knownSources.length) {
+      var on = [];
+      var off = false;
+      for (var i = 0; i < knownSources.length; i++) {
+        if (sourceOn(knownSources[i].id)) on.push(knownSources[i].id);
+        else off = true;
+      }
+      if (off) extra.sources = on;
+    }
+    var mods = modules();
+    if (mods.length) {
+      extra.modules = [];
+      for (var j = 0; j < mods.length; j++) extra.modules.push(mods[j].key ? { url: mods[j].url, key: mods[j].key } : { url: mods[j].url });
+      // A module's own sources are namespaced on the server and must stay on.
+      if (extra.sources) extra.sources = extra.sources.concat(mods.map(function (m) { return m.sources || []; }).reduce(function (a, b) { return a.concat(b); }, []));
+    }
+    return extra;
+  }
+
+  function xhrJson(method, url, body, timeout) {
+    return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
-      xhr.open('GET', url, true);
-      xhr.timeout = 30000;
+      xhr.open(method, url, true);
+      xhr.timeout = timeout || 30000;
+      if (body) xhr.setRequestHeader('Content-Type', 'application/json');
       xhr.onload = function () {
-        try {
-          var data = JSON.parse(xhr.responseText);
-          if (xhr.status !== 200) throw new Error(data.error || xhr.status);
-          resolve(data.streams || []);
-        } catch (e) {
-          reject(e);
-        }
+        var data;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { return reject(new Error(t('streamhub_error'))); }
+        if (xhr.status !== 200) return reject(new Error((data && data.error) || String(xhr.status)));
+        resolve(data);
       };
       xhr.onerror = xhr.ontimeout = function () { reject(new Error(t('streamhub_error'))); };
-      xhr.send();
+      xhr.send(body ? JSON.stringify(body) : null);
     });
-    streamCache[url] = { at: Date.now(), promise: promise };
-    promise.catch(function () { delete streamCache[url]; });
+  }
+
+  /* /streams (POST: module keys never go into a URL), with a little cache: the same episode is
+     asked on focus and again on Enter. */
+  var streamCache = {};
+  function fetchStreams(q) {
+    var body = {};
+    var k;
+    for (k in q) if (q.hasOwnProperty(k) && q[k] !== undefined && q[k] !== null && q[k] !== '') body[k] = q[k];
+    var extra = requestExtras();
+    for (k in extra) if (extra.hasOwnProperty(k)) body[k] = extra[k];
+    var key = JSON.stringify(body);
+    var hit = streamCache[key];
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.promise;
+    var promise = xhrJson('POST', ORIGIN + '/streams', body, 30000).then(function (data) { return data.streams || []; });
+    streamCache[key] = { at: Date.now(), promise: promise };
+    promise.catch(function () { delete streamCache[key]; });
     return promise;
+  }
+
+  function addModule() {
+    var mods = modules();
+    if (mods.length >= 5) return noty(t('streamhub_module_max'));
+    Lampa.Input.edit({ title: t('streamhub_module_url'), value: '', free: true, nosave: true }, function (url) {
+      url = String(url || '').trim();
+      if (!url) return openModules();
+      Lampa.Input.edit({ title: t('streamhub_module_key'), value: '', free: true, nosave: true }, function (key) {
+        key = String(key || '').trim();
+        noty(t('streamhub_module_checking'));
+        xhrJson('POST', ORIGIN + '/streams/check', key ? { url: url, key: key } : { url: url }, 15000).then(function (data) {
+          if (!data.ok) throw new Error(data.error || 'error');
+          var list = modules();
+          for (var i = 0; i < list.length; i++) if (list[i].ns === data.ns) { noty(t('streamhub_module_dup')); return openModules(); }
+          var provider = (data.providers || [])[0] || {};
+          var sources = (provider.sources || []).map(function (x) { return x.id; });
+          list.push({ url: data.url || url, key: key || undefined, ns: data.ns, name: provider.name || data.url || url, sources: sources });
+          saveModules(list);
+          streamCache = {};
+          noty(t('streamhub_module_added') + (provider.name || url));
+          openModules();
+        }).catch(function (err) {
+          noty(t('streamhub_module_failed') + (err && err.message));
+          openModules();
+        });
+      });
+    });
+  }
+
+  function openModules() {
+    var mods = modules();
+    var items = [{ title: t('streamhub_module_add'), add: true }];
+    for (var i = 0; i < mods.length; i++) items.push({ title: mods[i].name || mods[i].url, subtitle: mods[i].url, index: i });
+    var back = function () { try { Lampa.Controller.toggle('settings_component'); } catch (e) {} };
+    Lampa.Select.show({
+      title: t('streamhub_set_modules'),
+      items: items,
+      onBack: back,
+      onSelect: function (a) {
+        if (a.add) return addModule();
+        Lampa.Select.show({
+          title: a.title,
+          items: [{ title: t('streamhub_module_remove'), remove: true }, { title: t('streamhub_cancel') }],
+          onBack: openModules,
+          onSelect: function (b) {
+            if (b.remove) {
+              var list = modules();
+              list.splice(a.index, 1);
+              saveModules(list);
+              streamCache = {};
+              noty(t('streamhub_module_removed'));
+            }
+            openModules();
+          }
+        });
+      }
+    });
+  }
+
+  function addSettings() {
+    if (!Lampa.SettingsApi || !Lampa.SettingsApi.addComponent) return;
+    Lampa.SettingsApi.addComponent({ component: SETTINGS_ID, name: 'StreamHub', icon: BUTTON_ICON });
+    function title(text) {
+      Lampa.SettingsApi.addParam({ component: SETTINGS_ID, param: { name: 'streamhub_title_' + text, type: 'title' }, field: { name: t(text) } });
+    }
+    function rest() {
+      title('streamhub_set_sort');
+      Lampa.SettingsApi.addParam({
+        component: SETTINGS_ID,
+        param: { name: 'streamhub_sort', type: 'select', values: { source: t('streamhub_sort_source'), quality: t('streamhub_sort_quality') }, 'default': 'source' },
+        field: { name: t('streamhub_set_sort'), description: t('streamhub_set_sort_descr') }
+      });
+      title('streamhub_set_modules');
+      Lampa.SettingsApi.addParam({
+        component: SETTINGS_ID,
+        param: { name: 'streamhub_modules_button', type: 'button' },
+        field: { name: t('streamhub_set_modules'), description: t('streamhub_set_modules_descr') },
+        onRender: function (item) {
+          try { if (modules().length) item.find('.settings-param__descr').text(t('streamhub_modules_count') + modules().map(function (m) { return m.name || m.url; }).join(', ')); } catch (e) {}
+        },
+        onChange: openModules
+      });
+    }
+    // Sources come from the server, so a new one shows up here by itself.
+    xhrJson('GET', ORIGIN + '/streams/sources', null, 10000).then(function (data) {
+      knownSources = data.sources || [];
+      title('streamhub_set_sources');
+      for (var i = 0; i < knownSources.length; i++) {
+        (function (src) {
+          var text = SOURCE_TEXT[src.id];
+          Lampa.SettingsApi.addParam({
+            component: SETTINGS_ID,
+            param: { name: 'streamhub_src_' + src.id, type: 'trigger', 'default': true },
+            field: { name: src.name, description: (text ? text[lang()] || text.en : src.description || '') }
+          });
+        })(knownSources[i]);
+      }
+      rest();
+    }, rest);
   }
 
   /* ---------- The component ---------- */
@@ -301,12 +500,13 @@
     function ordered(list) {
       var site = choice.site;
       var voice = choice.voice;
-      return list.slice().sort(function (a, b) {
+      var byQuality = sortByQuality();
+      return list.map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
         function rank(s) {
           return (site && s.site !== site ? 2 : 0) + (voice && s.voice !== voice ? 1 : 0);
         }
-        return rank(a) - rank(b);
-      });
+        return rank(a.s) - rank(b.s) || (byQuality ? qualityRank(a.s.quality) - qualityRank(b.s.quality) : 0) || a.i - b.i;
+      }).map(function (x) { return x.s; });
     }
 
     function matches(list) {
@@ -469,8 +669,7 @@
     }
 
     function drawFilm() {
-      var list = filmStreams.filter(function (s) { return !choice.site || s.site === choice.site; });
-      if (choice.voice) list = ordered(list);
+      var list = ordered(filmStreams.filter(function (s) { return !choice.site || s.site === choice.site; }));
       if (!list.length) return empty();
       reset();
       scroll.append(watchedRow());
@@ -750,6 +949,7 @@
     if (!$('#shub_style').length) $('body').append($(CSS));
     try { Lampa.Lang.add(STRINGS); } catch (e) {}
     Lampa.Component.add(COMPONENT, Component);
+    try { addSettings(); } catch (e2) {}
     Lampa.Listener.follow('full', function (e) {
       if (e.type === 'complite') addButton(e);
     });
