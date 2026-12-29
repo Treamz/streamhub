@@ -37,8 +37,9 @@ if [ "${ALL:-0}" != 1 ] && [ -n "$prev" ] && git cat-file -e "$prev^{commit}" 2>
       providers)
         # The submodule moved: the providers whose directory changed between the two commits.
         # A deploy from before the split has a plain directory there: everything, once.
-        old=$(git rev-parse "$prev:providers" 2>/dev/null || true)
-        if [ -n "$old" ] && [ "$(git cat-file -t "$old" 2>/dev/null)" = commit ] && git -C providers cat-file -e "$old^{commit}" 2>/dev/null; then
+        # (mode 160000 = a submodule pointer; its commit lives in providers/, not here).
+        set -- $(git ls-tree "$prev" providers); oldmode=${1:-}; old=${3:-}
+        if [ "$oldmode" = 160000 ] && git -C providers cat-file -e "$old^{commit}" 2>/dev/null; then
           for g in $(git -C providers diff --name-only "$old" "$PROV"); do
             case "$g" in */*) services="$services $(echo "$g" | cut -d/ -f1)";; esac
           done
