@@ -73,6 +73,7 @@ export const SOURCE_TEXT: Record<string, Record<Lang, string>> = {
   anikoto: { en: 'Anime in English: subtitles and dub', uk: 'Аніме англійською: субтитри та дубляж', ru: 'Аниме на английском: субтитры и дубляж' },
   sweetfox: { en: 'Films and series in English, up to 4K', uk: 'Фільми та серіали англійською, до 4K', ru: 'Фильмы и сериалы на английском, до 4K' },
   cinejoy: { en: 'Films and series in English, up to 4K', uk: 'Фільми та серіали англійською, до 4K', ru: 'Фильмы и сериалы на английском, до 4K' },
+  huhu: { en: 'Films and series, mostly German dubs', uk: 'Фільми та серіали, переважно німецька озвучка', ru: 'Фильмы и сериалы, в основном немецкая озвучка' },
 };
 
 /** Group names on the page: lampa-ua's sites, and every provider that is one source. */

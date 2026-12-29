@@ -7,7 +7,7 @@ services:
     command: sh -c "npm install && npm run dev"
     environment:
       - PORT=8080
-      - PROVIDERS=http://anime-provider:5400/query,http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://filmix-provider:4800/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
+      - PROVIDERS=http://anime-provider:5400/query,http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://filmix-provider:4800/query,http://lampa-ua-provider:4900/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query
       - NODE_ENV=development
     ports:
       - "8080:8080"
@@ -154,6 +154,19 @@ services:
       - NODE_ENV=development
     ports:
       - "5300:5300"
+
+  huhu-provider:
+    image: node:20
+    working_dir: /app
+    volumes:
+      - ./providers/huhu-provider:/app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      - PORT=5500
+      - HUHU_PUBLIC_URL=${HUHU_PUBLIC_URL:-http://localhost:5500}
+      - NODE_ENV=development
+    ports:
+      - "5500:5500"
 
   stremio-adapter:
     image: node:22

@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query
+      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query
       - NODE_ENV=production
-    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider]
+    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -150,6 +150,29 @@ services:
       - traefik.http.routers.streamhub-cinejoy.middlewares=streamhub-cinejoy-strip
       - traefik.http.middlewares.streamhub-cinejoy-strip.stripprefix.prefixes=/cinejoy
       - traefik.http.services.streamhub-cinejoy.loadbalancer.server.port=5300
+
+  huhu-provider:
+    build: ../providers/huhu-provider
+    environment:
+      - PORT=5500
+      # VOE's links are bound to the resolving address and Vidsonic wants its Referer, so
+      # everything goes through /huhu/play and /huhu/hls.
+      - HUHU_PUBLIC_URL=https://${STREMIO_HOST}/huhu
+      # Signs /play and /hls links; kept in .env so links handed out survive a redeploy.
+      - HUHU_SECRET=${HUHU_SECRET:-}
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-huhu.entrypoints=websecure
+      - traefik.http.routers.streamhub-huhu.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/huhu/hls`) || PathPrefix(`/huhu/play`))
+      - traefik.http.routers.streamhub-huhu.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-huhu.middlewares=streamhub-huhu-strip
+      - traefik.http.middlewares.streamhub-huhu-strip.stripprefix.prefixes=/huhu
+      - traefik.http.services.streamhub-huhu.loadbalancer.server.port=5500
 
   kodik-provider:
     build: ../providers/kodik-provider
