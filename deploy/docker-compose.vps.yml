@@ -20,9 +20,9 @@ services:
     build: ../core
     environment:
       - PORT=8080
-      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query,http://cloudstream-provider:5600/query,http://ru-provider:5800/query
+      - PROVIDERS=http://anime-provider:5400/query,http://lampa-ua-provider:4900/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://sweetfox-provider:5100/query,http://anikoto-provider:5200/query,http://cinejoy-provider:5300/query,http://huhu-provider:5500/query,http://cloudstream-provider:5600/query,http://ru-provider:5800/query,http://vidup-provider:5900/query
       - NODE_ENV=production
-    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider, cloudstream-provider, ru-provider]
+    depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider, cloudstream-provider, ru-provider, vidup-provider]
     networks: [internal]
     logging: *logging
     restart: unless-stopped
@@ -205,6 +205,28 @@ services:
       - traefik.http.routers.streamhub-cs.middlewares=streamhub-cs-strip
       - traefik.http.middlewares.streamhub-cs-strip.stripprefix.prefixes=/cs
       - traefik.http.services.streamhub-cs.loadbalancer.server.port=5600
+
+  vidup-provider:
+    build: ../providers/vidup-provider
+    environment:
+      - PORT=5900
+      # VidUp's CDNs want its Referer, so playlists and segments go through /vidup/play and /vidup/hls.
+      - VIDUP_PUBLIC_URL=https://${STREMIO_HOST}/vidup
+      - VIDUP_SECRET=${VIDUP_SECRET:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - NODE_ENV=production
+    networks: [internal, addon_torrentio-network]
+    logging: *logging
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=addon_torrentio-network
+      - traefik.http.routers.streamhub-vidup.entrypoints=websecure
+      - traefik.http.routers.streamhub-vidup.rule=Host(`${STREMIO_HOST}`) && (PathPrefix(`/vidup/hls`) || PathPrefix(`/vidup/play`))
+      - traefik.http.routers.streamhub-vidup.tls.certresolver=letsencrypt
+      - traefik.http.routers.streamhub-vidup.middlewares=streamhub-vidup-strip
+      - traefik.http.middlewares.streamhub-vidup-strip.stripprefix.prefixes=/vidup
+      - traefik.http.services.streamhub-vidup.loadbalancer.server.port=5900
 
   ru-provider:
     build: ../providers/ru-provider
