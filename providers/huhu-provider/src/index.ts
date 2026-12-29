@@ -145,7 +145,8 @@ function rewritePlaylist(text: string, base: string, h: string): string {
       const abs = url.toString();
       // Players pick the demuxer by the name, so a segment keeps its extension (.ts, .m4s…).
       const ext = /\.([a-z0-9]{2,4})$/i.exec(new URL(abs).pathname)?.[1]?.toLowerCase();
-      return hlsLink(abs, h, ext === 'm3u8' ? 'index.m3u8' : `seg.${ext && ext !== 'html' ? ext : 'ts'}`);
+      // Segments dressed as .css, .jpg, .html… (Vidara) are named .ts.
+      return hlsLink(abs, h, ext === 'm3u8' ? 'index.m3u8' : `seg.${ext && /^(ts|m4s|mp4|m4a|aac|mp3|vtt|key)$/.test(ext) ? ext : 'ts'}`);
     } catch {
       return ref;
     }
