@@ -185,8 +185,8 @@ function hostOf(embed: string, label?: string): string {
   return new URL(embed).hostname.replace(/^www\./, '').split('.')[0];
 }
 
-// Doodstream's playmogo refuses datacenter addresses, Vidara's page isn't read yet.
-const SKIP = /^(Doodstream|Vidara)$/;
+// Doodstream's playmogo refuses datacenter addresses.
+const SKIP = /^Doodstream$/;
 
 export async function links(imdb: string, season?: number, episode?: number): Promise<FlemmixLink[]> {
   const page = await findPage(imdb, season);

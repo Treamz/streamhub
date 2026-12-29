@@ -43,6 +43,6 @@ Streamtape HUHU.TO itself can't resolve. Some Doodstream files are HEVC.
   answers dead decoys. The script runs in an empty `vm` context.
 - VOE mirrors are rewritten to voe.sx for HUHU.TO's resolver; Vidmoly, Streamc (lumacdn),
   Uqload, Filelions, StreamWish are read from the embed page (packed or not) and listed only if
-  the playlist answers `#EXTM3U`. Doodstream (playmogo, refuses datacenter IPs) and Vidara are
-  skipped.
+  the playlist answers `#EXTM3U`. Vidara gives its playlist from `POST /api/stream`
+  (`{filecode, device, codecs}`). Doodstream (playmogo, refuses datacenter IPs) is skipped.
 - Env: `TMDB_API_KEY`, `FLEMMIX_URL` (https://flemmix.mobi). Source id `flemmix`.

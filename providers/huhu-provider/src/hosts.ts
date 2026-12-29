@@ -48,7 +48,29 @@ function firstStream(text: string, base: string): string | null {
   return any ? pick(any[0]) : null;
 }
 
+/** Vidara (vidara.to/e/<code>): its player asks POST /api/stream for the playlist, whose token is
+ *  bound to the asking address (the proxy asks from the same one). */
+async function vidara(embed: string, timeoutMs: number): Promise<Resolved | null> {
+  const u = new URL(embed);
+  const code = u.pathname.split('/').filter(Boolean).pop();
+  if (!code) return null;
+  const res = await fetch(`${u.origin}/api/stream`, {
+    method: 'POST',
+    headers: { 'User-Agent': UA, Referer: embed, Origin: u.origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filecode: code, device: 'desktop', codecs: ['h264'] }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { streaming_url?: string; subtitles?: Array<{ file_path?: string; language?: string; type?: number }> | null };
+  if (!data.streaming_url || !/^https?:\/\//.test(data.streaming_url)) return null;
+  const subtitles = (data.subtitles ?? [])
+    .filter((x) => x && x.type === 0 && x.file_path)
+    .map((x) => ({ url: new URL(x.file_path!, u.origin).toString(), lang: x.language ?? 'und', label: x.language }));
+  return { url: data.streaming_url, format: 'hls', headers: { referer: `${u.origin}/`, origin: u.origin }, ...(subtitles.length ? { subtitles } : {}) };
+}
+
 export async function extract(embed: string, referer: string, timeoutMs: number): Promise<Resolved | null> {
+  if (/(^|\.)vidara\.[a-z]+$/i.test(new URL(embed).hostname)) return vidara(embed, timeoutMs);
   const res = await fetch(embed, { headers: { 'User-Agent': UA, Referer: referer }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) return null;
   const html = await res.text();
