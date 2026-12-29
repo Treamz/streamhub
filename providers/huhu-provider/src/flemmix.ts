@@ -132,7 +132,8 @@ async function findPage(imdb: string, season?: number): Promise<string | null> {
         if (wanted.has(base)) return h.url;
       } else {
         if (s) continue;
-        if (!wanted.has(norm(h.title))) continue;
+        // "Matrix (1999)": the year in the title is the site's, not the film's name.
+        if (!wanted.has(norm(h.title.replace(/\s*\(\d{4}\)\s*$/, '')))) continue;
         if (t.year && h.year && Math.abs(h.year - t.year) > 1) continue;
         return h.url;
       }
