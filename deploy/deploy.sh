@@ -79,6 +79,6 @@ elif [ -n "$services" ]; then
   fi
 else
   echo "Rebuilding everything"
-  ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && $COMPOSE up -d --build --remove-orphans && $COMPOSE ps"
+  ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && $COMPOSE build --no-cache && $COMPOSE up -d --remove-orphans && $COMPOSE ps"
 fi
 echo "Deployed $(git rev-parse --short HEAD) to $DIR"

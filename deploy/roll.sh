@@ -25,7 +25,10 @@ SLOT=blue
 NEXT=blue; [ "$SLOT" = blue ] && NEXT=green
 
 echo "roll: $SVC $SLOT -> $NEXT (port $PORT)"
-$COMPOSE up -d --no-deps --build --scale "$SVC"=2 --no-recreate "$SVC" >/dev/null
+# --no-cache: git archive gives every file a fresh mtime, but a layer cached by content can
+# still serve a stale build of a copied file.
+$COMPOSE build --no-cache "$SVC" >/dev/null
+$COMPOSE up -d --no-deps --scale "$SVC"=2 --no-recreate "$SVC" >/dev/null
 
 # The container compose just added is the one not running a moment ago.
 NEW=""

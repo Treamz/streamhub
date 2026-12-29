@@ -132,7 +132,7 @@ export class CallError extends Error {
 }
 
 /** GET (no body) or POST JSON to `{target.base}{path}`, with the target's key; JSON back. */
-export async function callTarget<T>(target: Target, path: string, body?: unknown, timeoutMs = 20000): Promise<T> {
+export async function callTarget<T>(target: Target, path: string, body?: unknown, timeoutMs = 30000): Promise<T> {
   const url = path === '/query' ? target.endpoint : `${target.base}${path}`;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
