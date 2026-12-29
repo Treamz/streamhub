@@ -13,6 +13,24 @@ interface Stream {
   quality?: string;
   source?: string;
   subtitles?: { url: string; lang?: string; label?: string }[];
+  behaviorHints?: { proxyHeaders?: { request?: Record<string, string> } };
+}
+
+/**
+ * What the plugin shows on a stream: the site (UAKino, HDRezka, SweetFox…), the voice or server
+ * (lampa-ua packs "site · voice · player" into `source`; the others put the server and the
+ * voice into `title`), the quality. Resolutions and audio notes are cut from the voice.
+ */
+function describe(s: Stream) {
+  const parts = (s.source ?? '').split(' · ').map((x) => x.trim()).filter(Boolean);
+  const site = parts[0] || 'StreamHub';
+  const raw = parts.length > 1 ? parts.slice(1) : (s.title ?? '').split(' · ');
+  const voice = raw
+    .map((x) => x.replace(/🔊/g, '').trim())
+    .filter((x) => x && !/^\d{3,4}p$/i.test(x) && !/^\d{3,4}x\d{3,4}$/i.test(x) && !/^(серія|серия|episode)\s*\d+$/i.test(x))
+    .join(' · ');
+  const quality = s.quality ?? (s.title ?? '').match(/\b(2160|1080|720|480|360)p\b/i)?.[0] ?? (/(\d{3,4})x(\d{3,4})/.exec(s.title ?? '') ? `${/x(\d{3,4})/.exec(s.title ?? '')![1]}p` : undefined);
+  return { site, voice: voice || site, quality, headers: s.behaviorHints?.proxyHeaders?.request };
 }
 
 interface CoreResponse {
@@ -28,8 +46,9 @@ await fastify.register(cors, {
 
 fastify.get('/health', async () => ({ status: 'ok' }));
 
+// One plugin under both names (older installs point at /plugin.js).
 fastify.get('/plugin.js', async (_req, reply) => {
-  const file = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'static', 'plugin.js');
+  const file = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'static', 'online_mod.js');
   const js = fs.readFileSync(file, 'utf-8');
   reply.type('application/javascript').send(js);
 });
@@ -41,7 +60,7 @@ fastify.get('/online_mod.js', async (_req, reply) => {
 });
 
 fastify.get('/streams', async (request, reply) => {
-  const { imdb, query, season, episode, year } = request.query as Record<string, string | undefined>;
+  const { imdb, query, season, episode, year, type } = request.query as Record<string, string | undefined>;
   if (!imdb && !query) {
     // Gracefully return empty to avoid client errors when plugin lacks context
     return { streams: [] };
@@ -53,6 +72,7 @@ fastify.get('/streams', async (request, reply) => {
       season: season ? Number(season) : undefined,
       episode: episode ? Number(episode) : undefined,
       year: year ? Number(year) : undefined,
+      type: type === 'movie' || type === 'series' ? type : undefined,
     };
     const res = await fetch(`${CORE_URL}/query`, {
       method: 'POST',
@@ -63,7 +83,7 @@ fastify.get('/streams', async (request, reply) => {
       throw new Error(`Core responded with ${res.status}`);
     }
     const data = (await res.json()) as CoreResponse;
-    return { streams: data.streams ?? [] };
+    return { streams: (data.streams ?? []).map((s) => ({ ...s, ...describe(s) })) };
   } catch (err) {
     request.log.error({ err }, 'streams failed');
     reply.code(502);

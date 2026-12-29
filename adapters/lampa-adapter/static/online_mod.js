@@ -1,278 +1,760 @@
-// StreamHub simplified plugin: movie/tv, seasons & episodes, no balance
+/*
+ * StreamHub for Lampa: a "StreamHub" button on the card and a list in the look of lampa-ua's
+ * "Українські джерела" (the online_prestige cards, the Source / Filter bar, the "continue" row).
+ *
+ * Series: the season's episodes from TMDB (still, number, title, date, watch progress); Enter
+ * asks /streams for that episode and plays the stream of the chosen site and voice, or shows
+ * the list when there is no such one. The next episodes go into the player's playlist and are
+ * resolved when the player reaches them. Films: every stream is a card.
+ *
+ * ES5 on purpose: old TVs (Tizen, webOS, Android TV WebViews) run it.
+ */
 (function () {
-  'use strict'
+  'use strict';
 
-  const COMPONENT = 'streamhub_online'
-  const BTN_CLASS = 'view--online_streamhub'
-  const ORIGIN = (document.currentScript || Array.from(document.scripts).pop()).src.replace(/\/online_mod\.js.*/, '')
+  if (typeof Lampa === 'undefined' || window.streamhub_online_plugin) return;
+  window.streamhub_online_plugin = true;
 
-  const strings = {
-    title_online: { ru: 'Онлайн', en: 'Online', uk: 'Онлайн' },
-    lampac_watch: { ru: 'Смотреть онлайн', en: 'Watch online', uk: 'Дивитися онлайн' },
-    empty_title_two: { ru: 'Нет результатов', en: 'No results', uk: 'Немає результатів' },
-    empty_text: { ru: 'Потоки не найдены', en: 'Streams not found', uk: 'Потоки не знайдені' },
-    season: { ru: 'Сезон', en: 'Season', uk: 'Сезон' },
-    episode: { ru: 'Серия', en: 'Episode', uk: 'Епізод' },
-    quality: { ru: 'Качество', en: 'Quality', uk: 'Якість' },
-    source: { ru: 'Источник', en: 'Source', uk: 'Джерело' },
-    back: { ru: 'Назад', en: 'Back', uk: 'Назад' },
-    helper_online_file: { ru: 'Удерживайте "ОК" для меню', en: 'Hold OK for menu', uk: 'Утримуйте "ОК" для меню' },
+  var VERSION = '2.0';
+  var COMPONENT = 'streamhub_online';
+  var script = document.currentScript || (function () {
+    var list = document.getElementsByTagName('script');
+    for (var i = list.length - 1; i >= 0; i--) if (/\/(online_mod|plugin)\.js/.test(list[i].src || '')) return list[i];
+    return list[list.length - 1];
+  })();
+  var ORIGIN = String((script && script.src) || '').replace(/\/(online_mod|plugin)\.js.*$/, '') || 'https://streamhub.treamz.me';
+
+  /* ---------- Text ---------- */
+
+  var STRINGS = {
+    streamhub_title: { ru: 'StreamHub', uk: 'StreamHub', en: 'StreamHub' },
+    streamhub_source: { ru: 'Источник', uk: 'Джерело', en: 'Source' },
+    streamhub_filter: { ru: 'Фильтр', uk: 'Фільтр', en: 'Filter' },
+    streamhub_all: { ru: 'Все источники', uk: 'Усі джерела', en: 'All sources' },
+    streamhub_any_voice: { ru: 'Любая', uk: 'Будь-яка', en: 'Any' },
+    streamhub_season: { ru: 'Сезон', uk: 'Сезон', en: 'Season' },
+    streamhub_voice: { ru: 'Озвучка', uk: 'Озвучка', en: 'Voice' },
+    streamhub_episode: { ru: 'Серия', uk: 'Серія', en: 'Episode' },
+    streamhub_streams: { ru: 'Потоки', uk: 'Потоки', en: 'Streams' },
+    streamhub_loading: { ru: 'Ищем потоки…', uk: 'Шукаємо потоки…', en: 'Looking for streams…' },
+    streamhub_empty: { ru: 'Ничего не найдено', uk: 'Нічого не знайдено', en: 'Nothing found' },
+    streamhub_empty_text: { ru: 'Ни один источник не нашёл потоков. Попробуйте позже или выберите другой источник.', uk: 'Жодне джерело не знайшло потоків. Спробуйте пізніше або виберіть інше джерело.', en: 'No source found a stream. Try again later or pick another source.' },
+    streamhub_not_aired: { ru: 'Ещё не вышла', uk: 'Ще не вийшла', en: 'Not aired yet' },
+    streamhub_continue: { ru: 'Продолжить', uk: 'Продовжити', en: 'Continue' },
+    streamhub_nothing_watched: { ru: 'Вы ещё не смотрели', uk: 'Ви ще не дивилися', en: 'Not watched yet' },
+    streamhub_error: { ru: 'Сервер не ответил', uk: 'Сервер не відповів', en: 'The server did not answer' },
+    streamhub_no_voice: { ru: 'Этой озвучки нет, выберите поток', uk: 'Цієї озвучки немає, виберіть потік', en: 'This voice is missing, pick a stream' }
+  };
+
+  function lang() {
+    var l = 'ru';
+    try { l = Lampa.Storage.field('language') || 'ru'; } catch (e) {}
+    return l === 'uk' || l === 'en' ? l : 'ru';
   }
 
   function t(key) {
-    const l = (Lampa.Storage.field && Lampa.Storage.field('language')) || 'ru'
-    return (strings[key] && (strings[key][l] || strings[key].ru)) || key
+    var s = STRINGS[key];
+    return s ? s[lang()] || s.ru : key;
   }
 
-  function ensureTemplates() {
-    Lampa.Template.add('wtch_simple_item', `
-      <div class="online-item selector">
-        <div class="online-item__title">{title}</div>
-        <div class="online-item__meta">{meta}</div>
-      </div>`)
-    Lampa.Template.add('wtch_empty', `
-      <div class="online-empty">
-        <div class="online-empty__title">${t('empty_title_two')}</div>
-        <div class="online-empty__time">${t('empty_text')}</div>
-      </div>`)
-    Lampa.Template.add('wtch_css', `
-      <style>
-      .online-item{padding:1em;background:rgba(255,255,255,0.08);border-radius:.35em;margin-bottom:.7em;line-height:1.4}
-      .online-item__title{font-size:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .online-item__meta{opacity:.7;font-size:.95em;margin-top:.2em}
-      .online-item.focus{background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.35)}
-      .online-empty{padding:1em 0}
-      .online-empty__title{font-size:1.3em;margin-bottom:.2em}
-      .online-empty__time{opacity:.7}
-      .view--online_streamhub svg{margin-right:.25em}
-      </style>`)
-    $('body').append(Lampa.Template.get('wtch_css', {}, true))
+  /* ---------- Look: the same online_prestige cards as lampa-ua ---------- */
+
+  var BUTTON_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><rect x="1.5" y="3.5" width="21" height="17" rx="4" stroke="currentColor" stroke-width="2.2"/><path d="M9.5 8.2v7.6l6.3-3.8z" fill="currentColor"/></svg>';
+
+  var TPL = {
+    shub_prestige_full: '<div class="online-prestige online-prestige--full selector">' +
+      '<div class="online-prestige__img"><img alt=""><div class="online-prestige__loader"></div></div>' +
+      '<div class="online-prestige__body">' +
+      '<div class="online-prestige__head"><div class="online-prestige__title">{title}</div><div class="online-prestige__time">{time}</div></div>' +
+      '<div class="online-prestige__timeline"></div>' +
+      '<div class="online-prestige__footer"><div class="online-prestige__info">{info}</div><div class="online-prestige__quality">{quality}</div></div>' +
+      '</div></div>',
+    shub_prestige_watched: '<div class="online-prestige online-prestige-watched selector">' +
+      '<div class="online-prestige-watched__icon"><svg width="21" height="21" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10.5" cy="10.5" r="9" stroke="currentColor" stroke-width="3"/><path d="M14.8477 10.5628L8.20312 14.399L8.20313 6.72656L14.8477 10.5628Z" fill="currentColor"/></svg></div>' +
+      '<div class="online-prestige-watched__body"></div></div>',
+    shub_prestige_empty: '<div class="online-empty">' +
+      '<div class="online-empty__title">{title}</div>' +
+      '<div class="online-empty__time">{text}</div>' +
+      '<div class="online-empty__templates">' +
+      '<div class="online-empty-template"><div class="online-empty-template__ico"></div><div class="online-empty-template__body"></div></div>' +
+      '<div class="online-empty-template"><div class="online-empty-template__ico"></div><div class="online-empty-template__body"></div></div>' +
+      '<div class="online-empty-template"><div class="online-empty-template__ico"></div><div class="online-empty-template__body"></div></div>' +
+      '</div></div>'
+  };
+
+  var FLEX = 'display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;';
+  var CENTER = '-webkit-box-align:center;-webkit-align-items:center;-ms-flex-align:center;align-items:center;';
+  var CSS = ('<style id="shub_style">' +
+    '& .online-prestige{position:relative;border-radius:.3em;background-color:rgba(0,0,0,.3);' + FLEX + 'will-change:transform}' +
+    '& .online-prestige__body{padding:1.2em;line-height:1.3;-webkit-box-flex:1;-webkit-flex-grow:1;flex-grow:1;position:relative;min-width:0}' +
+    '& .online-prestige__img{position:relative;width:13em;-webkit-flex-shrink:0;flex-shrink:0;min-height:8.2em;border-radius:.3em;background-color:rgba(255,255,255,.04)}' +
+    '& .online-prestige__img>img{position:absolute;top:0;left:0;width:100%;height:100%;-o-object-fit:cover;object-fit:cover;border-radius:.3em;opacity:0;-webkit-transition:opacity .3s;transition:opacity .3s}' +
+    '& .online-prestige__img--loaded>img{opacity:1}' +
+    '& .online-prestige__viewed{position:absolute;top:1em;left:1em;background:rgba(0,0,0,.45);border-radius:100%;padding:.25em;font-size:.76em}' +
+    '& .online-prestige__viewed>svg{width:1.5em!important;height:1.5em!important}' +
+    '& .online-prestige__episode-number{position:absolute;top:0;left:0;right:0;bottom:0;' + FLEX + CENTER + '-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center;font-size:2em;text-shadow:0 0 .4em rgba(0,0,0,.6)}' +
+    '& .online-prestige__loader{position:absolute;top:50%;left:50%;width:2em;height:2em;margin-left:-1em;margin-top:-1em;background:url(./img/loader.svg) no-repeat center center;background-size:contain}' +
+    '& .online-prestige__head,& .online-prestige__footer{' + FLEX + CENTER + '-webkit-box-pack:justify;-webkit-justify-content:space-between;justify-content:space-between}' +
+    '& .online-prestige__timeline{margin:.8em 0}' +
+    '& .online-prestige__timeline>.time-line{display:block!important}' +
+    '& .online-prestige__title{font-size:1.7em;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}' +
+    '& .online-prestige__time{padding-left:2em;white-space:nowrap}' +
+    '& .online-prestige__info{' + FLEX + CENTER + 'min-width:0}' +
+    '& .online-prestige__info>*{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}' +
+    '& .online-prestige__quality{padding-left:1em;white-space:nowrap}' +
+    '& .online-prestige .online-prestige-split{font-size:.8em;margin:0 1em;-webkit-flex-shrink:0;flex-shrink:0}' +
+    '& .online-prestige.focus::after{content:"";position:absolute;top:-.6em;left:-.6em;right:-.6em;bottom:-.6em;border-radius:.7em;border:solid .3em #fff;z-index:-1;pointer-events:none}' +
+    '& .online-prestige+.online-prestige{margin-top:1.5em}' +
+    '& .online-prestige--dim{opacity:.45}' +
+    '& .online-prestige-watched{padding:1em}' +
+    '& .online-prestige-watched__icon>svg{width:1.5em;height:1.5em}' +
+    '& .online-prestige-watched__body{padding-left:1em;padding-top:.1em;' + FLEX + '-webkit-flex-wrap:wrap;flex-wrap:wrap}' +
+    '& .online-prestige-watched__body>span+span::before{content:" ● ";vertical-align:top;display:inline-block;margin:0 .5em}' +
+    '& .online-empty{line-height:1.4}' +
+    '& .online-empty__title{font-size:1.8em;margin-bottom:.3em}' +
+    '& .online-empty__time{font-size:1.2em;font-weight:300;margin-bottom:1.6em}' +
+    '& .online-empty__templates .online-empty-template:nth-child(2){opacity:.5}' +
+    '& .online-empty__templates .online-empty-template:nth-child(3){opacity:.2}' +
+    '& .online-empty-template{background-color:rgba(255,255,255,.3);padding:1em;' + FLEX + CENTER + 'border-radius:.3em}' +
+    '& .online-empty-template>*{background:rgba(0,0,0,.3);border-radius:.3em}' +
+    '& .online-empty-template__ico{width:4em;height:4em;margin-right:2.4em}' +
+    '& .online-empty-template__body{height:1.7em;width:70%}' +
+    '& .online-empty-template+.online-empty-template{margin-top:1em}' +
+    '& .shub_badge{display:inline-block;margin-left:.6em;padding:.1em .5em;border-radius:.3em;background:rgba(255,255,255,.18);font-size:.85em}' +
+    '@media screen and (max-width:480px){& .online-prestige__body{padding:.8em 1.2em}& .online-prestige__img{width:7em;min-height:6em}& .online-prestige__title{font-size:1.4em}}' +
+    '</style>').replace(/&/g, '.shub_online');
+
+  /* ---------- Helpers ---------- */
+
+  function esc(s) {
+    return String(s === undefined || s === null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function fetchStreams(payload) {
-    const qs = new URLSearchParams()
-    if (payload.imdb) qs.set('imdb', payload.imdb)
-    if (payload.query) qs.set('query', payload.query)
-    if (payload.season) qs.set('season', payload.season)
-    if (payload.episode) qs.set('episode', payload.episode)
-    if (payload.year) qs.set('year', payload.year)
-    return fetch(ORIGIN + '/streams?' + qs.toString())
-      .then((r) => r.json())
-      .then((d) => d.streams || [])
-      .catch(() => [])
+  function tpl(name, data) {
+    var html = TPL[name];
+    var k;
+    for (k in data) if (data.hasOwnProperty(k)) html = html.split('{' + k + '}').join(data[k]);
+    return $(html);
   }
+
+  function hash(s) {
+    try { return Lampa.Utils.hash(s); } catch (e) { return s; }
+  }
+
+  function timelineView(h) {
+    try { return Lampa.Timeline && Lampa.Timeline.view ? Lampa.Timeline.view(h) : null; } catch (e) { return null; }
+  }
+
+  function secondsToTime(sec) {
+    try { return Lampa.Utils.secondsToTime(sec, true); } catch (e) {}
+    var m = Math.round(sec / 60);
+    return m ? m + ' min' : '';
+  }
+
+  function tmdbImage(path, size) {
+    if (!path) return '';
+    try { if (Lampa.Api && Lampa.Api.img) return Lampa.Api.img(path, size || 'w300'); } catch (e) {}
+    try { if (Lampa.TMDB && Lampa.TMDB.image) return Lampa.TMDB.image('t/p/' + (size || 'w300') + path); } catch (e2) {}
+    return 'https://image.tmdb.org/t/p/' + (size || 'w300') + path;
+  }
+
+  function tmdb(path) {
+    return new Promise(function (resolve, reject) {
+      try {
+        Lampa.Api.sources.tmdb.get(path, {}, resolve, reject);
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function storeGet(key) {
+    var v;
+    try { v = Lampa.Storage.get(key, '{}'); } catch (e) { v = {}; }
+    if (typeof v === 'string') { try { v = JSON.parse(v || '{}'); } catch (e2) { v = {}; } }
+    return v && typeof v === 'object' ? v : {};
+  }
+
+  /* The last 300 cards only. */
+  function storeSet(key, data) {
+    var keys = [];
+    var k;
+    for (k in data) if (data.hasOwnProperty(k)) keys.push(k);
+    if (keys.length > 300) {
+      keys.sort(function (a, b) { return (data[a].ts || 0) - (data[b].ts || 0); });
+      for (var i = 0; i < keys.length - 300; i++) delete data[keys[i]];
+    }
+    try { Lampa.Storage.set(key, data); } catch (e) {}
+  }
+
+  function noty(text) {
+    try { Lampa.Noty.show(String(text)); } catch (e) {}
+  }
+
+  /* /streams, with a little cache: the same episode is asked on focus and again on Enter. */
+  var streamCache = {};
+  function fetchStreams(q) {
+    var params = [];
+    var k;
+    for (k in q) if (q.hasOwnProperty(k) && q[k] !== undefined && q[k] !== null && q[k] !== '') params.push(k + '=' + encodeURIComponent(q[k]));
+    var url = ORIGIN + '/streams?' + params.join('&');
+    var hit = streamCache[url];
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.promise;
+    var promise = new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.timeout = 30000;
+      xhr.onload = function () {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          if (xhr.status !== 200) throw new Error(data.error || xhr.status);
+          resolve(data.streams || []);
+        } catch (e) {
+          reject(e);
+        }
+      };
+      xhr.onerror = xhr.ontimeout = function () { reject(new Error(t('streamhub_error'))); };
+      xhr.send();
+    });
+    streamCache[url] = { at: Date.now(), promise: promise };
+    promise.catch(function () { delete streamCache[url]; });
+    return promise;
+  }
+
+  /* ---------- The component ---------- */
 
   function Component(object) {
-    const scroll = new Lampa.Scroll({ mask: true })
-    const files = new Lampa.Explorer(object)
-    let last
+    var self = this;
+    var movie = object.movie || {};
+    var serial = Boolean(movie.name || movie.number_of_seasons || movie.first_air_date);
+    var files = new Lampa.Explorer(object);
+    var filter = new Lampa.Filter(object);
+    var scroll = new Lampa.Scroll({ mask: true, over: true });
+    var original = movie.original_title || movie.original_name || movie.title || movie.name || '';
+    var cardKey = String(movie.id || original);
+    var last = null;
+    var destroyed = false;
+    var token = 0;
+    var imdb = movie.imdb_id || '';
+    var seasons = [];
+    var episodes = [];
+    var filmStreams = [];
+    var sitesSeen = [];
+    var voicesSeen = [];
 
-    this.create = () => files.render()
-    this.render = () => files.render()
+    /* What the user picked for this card: site, voice, season. */
+    var choice = storeGet('streamhub_choice')[cardKey] || {};
+    function saveChoice(patch) {
+      var all = storeGet('streamhub_choice');
+      var k;
+      for (k in patch) if (patch.hasOwnProperty(k)) choice[k] = patch[k];
+      choice.ts = Date.now();
+      all[cardKey] = choice;
+      storeSet('streamhub_choice', all);
+    }
 
-    this.start = () => {
-      ensureTemplates()
-      this.loading(true)
-      const movie = object.movie || {}
-      const isTv = (movie.name || movie.number_of_seasons) ? true : false
-      if (!isTv) {
-        loadStreams({ movie })
+    function watched() {
+      return storeGet('streamhub_watched')[cardKey] || null;
+    }
+
+    function saveWatched(entry) {
+      var all = storeGet('streamhub_watched');
+      all[cardKey] = entry;
+      entry.ts = Date.now();
+      storeSet('streamhub_watched', all);
+    }
+
+    function loading(on) {
+      try { self.activity.loader(on); } catch (e) {}
+      if (!on) try { self.activity.toggle(); } catch (e2) {}
+    }
+
+    function bindFocus(el) {
+      el.on('hover:focus', function (e) {
+        last = e.target;
+        scroll.update($(e.target), true);
+      });
+    }
+
+    function reset() {
+      scroll.clear();
+      try { scroll.reset(); } catch (e) {}
+      last = null;
+    }
+
+    function empty(text) {
+      reset();
+      scroll.append(tpl('shub_prestige_empty', { title: esc(t('streamhub_empty')), text: esc(text || t('streamhub_empty_text')) }));
+      loading(false);
+    }
+
+    function remember(list) {
+      for (var i = 0; i < list.length; i++) {
+        if (sitesSeen.indexOf(list[i].site) < 0) sitesSeen.push(list[i].site);
+        if (voicesSeen.indexOf(list[i].voice) < 0) voicesSeen.push(list[i].voice);
+      }
+      refreshFilter();
+    }
+
+    /* The picked site and voice first, then the rest in server order. */
+    function ordered(list) {
+      var site = choice.site;
+      var voice = choice.voice;
+      return list.slice().sort(function (a, b) {
+        function rank(s) {
+          return (site && s.site !== site ? 2 : 0) + (voice && s.voice !== voice ? 1 : 0);
+        }
+        return rank(a) - rank(b);
+      });
+    }
+
+    function matches(list) {
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        if (choice.site && list[i].site !== choice.site) continue;
+        if (choice.voice && list[i].voice !== choice.voice) continue;
+        out.push(list[i]);
+      }
+      return out;
+    }
+
+    function streamTitle(s) {
+      return s.site + ' · ' + s.voice;
+    }
+
+    function playObject(s, title, view) {
+      var o = { title: title, url: s.url, subtitles: s.subtitles || [] };
+      if (s.quality) {
+        o.quality = {};
+        o.quality[s.quality] = s.url;
+      }
+      if (view) o.timeline = view;
+      if (s.headers) o.headers = s.headers;
+      return o;
+    }
+
+    /* ---------- Filter bar: Source, and Season / Voice ---------- */
+
+    function refreshFilter() {
+      var sort = [{ title: t('streamhub_all'), site: '', selected: !choice.site }];
+      for (var i = 0; i < sitesSeen.length; i++) sort.push({ title: sitesSeen[i], site: sitesSeen[i], selected: choice.site === sitesSeen[i] });
+      filter.set('sort', sort);
+      filter.chosen('sort', [choice.site || t('streamhub_all')]);
+
+      var items = [];
+      var chosen = [];
+      if (serial && seasons.length) {
+        var sub = [];
+        for (var j = 0; j < seasons.length; j++) {
+          sub.push({ title: t('streamhub_season') + ' ' + seasons[j].season_number, index: j, selected: seasons[j].season_number === choice.season });
+        }
+        items.push({ title: t('streamhub_season'), subtitle: t('streamhub_season') + ' ' + (choice.season || 1), items: sub, stype: 'season' });
+        chosen.push(t('streamhub_season') + ' ' + (choice.season || 1));
+      }
+      if (voicesSeen.length) {
+        var voices = [{ title: t('streamhub_any_voice'), voice: '', selected: !choice.voice }];
+        for (var v = 0; v < voicesSeen.length; v++) voices.push({ title: voicesSeen[v], voice: voicesSeen[v], selected: choice.voice === voicesSeen[v] });
+        items.push({ title: t('streamhub_voice'), subtitle: choice.voice || t('streamhub_any_voice'), items: voices, stype: 'voice' });
+        if (choice.voice) chosen.push(choice.voice);
+      }
+      filter.set('filter', items);
+      filter.chosen('filter', chosen.length ? [chosen.join(' · ')] : []);
+    }
+
+    function closeSelect() {
+      try { Lampa.Select.close(); } catch (e) {}
+    }
+
+    function onFilterSelect(type, a, b) {
+      closeSelect();
+      if (type === 'sort') {
+        saveChoice({ site: a.site || '' });
+      } else if (a.stype === 'season') {
+        saveChoice({ season: seasons[b.index].season_number });
+        refreshFilter();
+        loadSeason(++token);
+        return;
+      } else if (a.stype === 'voice') {
+        saveChoice({ voice: b.voice || '' });
+      }
+      refreshFilter();
+      if (serial) drawEpisodes();
+      else drawFilm();
+    }
+
+    /* ---------- Continue row ---------- */
+
+    function watchedRow() {
+      var head = tpl('shub_prestige_watched', {});
+      var body = head.find('.online-prestige-watched__body');
+      var w = watched();
+      if (w) {
+        if (w.season) body.append($('<span></span>').text(t('streamhub_season') + ' ' + w.season));
+        if (w.episode) body.append($('<span></span>').text(t('streamhub_episode') + ' ' + w.episode));
+        body.append($('<span></span>').text(w.title || ''));
       } else {
-        showSeasons(movie)
+        body.append($('<span></span>').text(t('streamhub_nothing_watched')));
       }
-    }
-
-    const loadStreams = ({ movie, season, episode, titleOverride }) => {
-      const payload = {
-        imdb: movie.imdb_id || movie.imdb,
-        query: movie.original_title || movie.original_name || movie.title || movie.name || titleOverride,
-        season,
-        episode,
-        year: movie.release_date ? String(movie.release_date).slice(0,4) : movie.first_air_date ? String(movie.first_air_date).slice(0,4) : undefined,
-      }
-      this.loading(true)
-      fetchStreams(payload).then((streams) => {
-        this.loading(false)
-        if (!streams.length) return this.empty()
-        drawStreams(streams, movie, season)
-      }).catch(() => {
-        this.loading(false)
-        this.empty()
-      })
-    }
-
-    const showSeasons = (movie) => {
-      this.loading(false)
-      scroll.clear()
-      const seasons = movie.seasons || []
-      if (!seasons.length && movie.id) {
-        // fetch seasons list
-        const tmdbId = movie.id
-        Lampa.Api.sources.tmdb.get('tv/' + tmdbId, {}, (data) => {
-          movie.seasons = data.seasons || []
-          renderSeasonList(movie)
-        }, () => renderSeasonList(movie))
-      } else {
-        renderSeasonList(movie)
-      }
-    }
-
-    const renderSeasonList = (movie) => {
-      scroll.clear()
-      const list = (movie.seasons || []).filter((s) => s.season_number >= 1)
-      if (!list.length) return this.empty()
-      list.forEach((s) => {
-        const meta = `${t('season')} ${s.season_number} · ${s.episode_count || ''}`
-        const card = Lampa.Template.get('wtch_simple_item', {
-          title: s.name || meta,
-          meta,
-        })
-        card.on('hover:enter', () => loadEpisodes(movie, s.season_number))
-        card.on('hover:focus', (e) => { last = e.target; scroll.update($(e.target), true) })
-        scroll.append(card)
-      })
-      finalizeNav()
-    }
-
-    const loadEpisodes = (movie, seasonNumber) => {
-      this.loading(true)
-      const tmdbId = movie.id
-      Lampa.Api.sources.tmdb.get('tv/' + tmdbId + '/season/' + seasonNumber, {}, (data) => {
-        this.loading(false)
-        const episodes = data.episodes || []
-        scroll.clear()
-        // Добавляем кнопку назад к сезонам
-        const back = $('<div class="online-item selector"><div class="online-item__title">← ' + t('back') + '</div></div>')
-        back.on('hover:enter', () => renderSeasonList(movie))
-        back.on('hover:focus', (e) => { last = e.target; scroll.update($(e.target), true) })
-        scroll.append(back)
-
-        const now = Date.now()
-        episodes.forEach((ep) => {
-          const metaParts = [`${t('season')} ${seasonNumber}`, `${t('episode')} ${ep.episode_number}`]
-          const airDateStr = ep.air_date ? Lampa.Utils.parseTime(ep.air_date).full : ''
-          if (airDateStr) metaParts.push(airDateStr)
-          const meta = metaParts.join(' · ')
-          const title = ep.name || meta
-          const card = Lampa.Template.get('wtch_simple_item', { title, meta })
-          const airDateMs = ep.air_date ? new Date((ep.air_date + '').replace(/-/g, '/')).getTime() : 0
-          const notAired = airDateMs && airDateMs > now
-          if (notAired) {
-            card.css('opacity', '0.45')
-          } else {
-            card.on('hover:enter', () => loadStreams({ movie, season: seasonNumber, episode: ep.episode_number, titleOverride: title }))
+      head.on('hover:enter', function () {
+        var w2 = watched();
+        if (!w2) return;
+        if (serial) {
+          for (var i = 0; i < episodes.length; i++) {
+            if (episodes[i].episode_number === w2.episode && (choice.season || 1) === w2.season) return enterEpisode(episodes[i]);
           }
-          card.on('hover:focus', (e) => { last = e.target; scroll.update($(e.target), true) })
-          scroll.append(card)
-        })
-        finalizeNav()
-      }, () => { this.loading(false); this.empty() })
+          if (w2.season && w2.season !== (choice.season || 1)) {
+            saveChoice({ season: w2.season });
+            refreshFilter();
+            loadSeason(++token);
+          }
+        } else {
+          for (var j = 0; j < filmStreams.length; j++) if (streamTitle(filmStreams[j]) === w2.title) return playFilm(filmStreams[j]);
+        }
+      });
+      bindFocus(head);
+      return head;
     }
 
-    const drawStreams = (streams, movie, seasonNumber) => {
-      scroll.clear()
-      // back button to episodes or seasons
-      const back = $('<div class="online-item selector"><div class="online-item__title">← ' + t('back') + '</div></div>')
-      back.on('hover:enter', () => {
-        if (seasonNumber) loadEpisodes(movie, seasonNumber)
-        else if (movie.seasons && movie.seasons.length) renderSeasonList(movie)
-        else this.empty()
-      })
-      back.on('hover:focus', (e) => { last = e.target; scroll.update($(e.target), true) })
-      scroll.append(back)
+    /* ---------- Cards ---------- */
 
-      streams.forEach((s) => {
-        const metaParts = []
-        if (s.quality) metaParts.push(t('quality') + ': ' + s.quality)
-        if (s.source) metaParts.push(t('source') + ': ' + s.source)
-        const meta = metaParts.join(' · ')
-        const card = Lampa.Template.get('wtch_simple_item', {
-          title: s.title || movie.title || movie.name || 'Stream',
-          meta,
-        })
-        card.on('hover:enter', () => {
-          Lampa.Player.play({
-            title: s.title || movie.title || movie.name || 'Stream',
-            url: s.url,
-            quality: s.quality,
-            subtitles: s.subtitles || []
-          })
-          Lampa.Player.playlist([{ title: s.title || 'Stream', url: s.url }])
-        })
-        card.on('hover:focus', (e) => { last = e.target; scroll.update($(e.target), true) })
-        scroll.append(card)
-      })
-      finalizeNav()
-    }
-
-    const finalizeNav = () => {
-      files.appendFiles(scroll.render())
-      Lampa.Controller.add(COMPONENT, {
-        toggle: () => {
-          Lampa.Controller.collectionSet(scroll.render(), files.render())
-          Lampa.Controller.collectionFocus(last || scroll.render().find('.selector').first(), scroll.render())
-        },
-        back: () => Lampa.Activity.backward()
-      })
-      Lampa.Controller.toggle(COMPONENT)
-    }
-
-    this.empty = () => {
-      scroll.clear()
-      scroll.append(Lampa.Template.get('wtch_empty', {}))
-      finalizeNav()
-    }
-
-    this.loading = (state) => { this.activity.loader(!!state) }
-    this.pause = () => {}
-    this.stop = () => {}
-    this.destroy = () => { scroll.destroy(); files.destroy() }
-  }
-
-  function injectButton(activity) {
-    if (!activity || !activity.render) return
-    const render = activity.render()
-    if (!render.length || render.find('.' + BTN_CLASS).length) return
-
-    const btn = $(
-      `<div class="full-start__button selector ${BTN_CLASS}" data-subtitle="StreamHub">
-         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-         <span>#{title_online}</span>
-       </div>`
-    )
-
-    btn.on('hover:enter', () => {
-      ensureTemplates()
-      Lampa.Component.add(COMPONENT, Component)
-      const active = Lampa.Activity.active()
-      const card = (active && active.method === 'tv') ? (active.card || {}) : (activity.data.movie || activity.card || {})
-      Lampa.Activity.push({
-        url: '',
-        title: t('title_online'),
-        component: COMPONENT,
-        search: card.title || card.name || '',
-        movie: card,
-        page: 1
-      })
-    })
-
-    render.find('.button--play').before(btn)
-  }
-
-  function startPlugin() {
-    if (window.streamhub_online_plugin) return
-    window.streamhub_online_plugin = true
-
-    ensureTemplates()
-    Lampa.Lang.add(strings)
-    Lampa.Component.add(COMPONENT, Component)
-
-    Lampa.Listener.follow('full', function (e) {
-      if (e.type === 'complite') {
-        injectButton(e.object.activity)
+    function card(entry) {
+      var view = timelineView(entry.hash);
+      var time = entry.time || (view && view.duration ? secondsToTime(view.duration) : '');
+      var info = [];
+      for (var i = 0; i < entry.info.length; i++) if (entry.info[i]) info.push('<span>' + esc(entry.info[i]) + '</span>');
+      var el = tpl('shub_prestige_full', {
+        title: esc(entry.title),
+        time: esc(time),
+        info: info.join('<span class="online-prestige-split">●</span>'),
+        quality: esc(entry.quality || '')
+      });
+      var image = el.find('.online-prestige__img');
+      var loader = el.find('.online-prestige__loader');
+      function number() {
+        if (!entry.number) return;
+        image.append($('<div class="online-prestige__episode-number"></div>').text(entry.number < 10 ? '0' + entry.number : String(entry.number)));
       }
-    })
+      var img = el.find('img')[0];
+      if (entry.image && img) {
+        img.onload = function () { image.addClass('online-prestige__img--loaded'); loader.remove(); number(); };
+        img.onerror = function () { loader.remove(); number(); };
+        img.src = entry.image;
+      } else {
+        loader.remove();
+        number();
+      }
+      if (view && Lampa.Timeline.render) {
+        try { el.find('.online-prestige__timeline').append(Lampa.Timeline.render(view)); } catch (e) {}
+      }
+      if (view && Number(view.percent) >= 90) image.append('<div class="online-prestige__viewed"><svg viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5L20 6.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>');
+      if (entry.dim) el.addClass('online-prestige--dim');
+      bindFocus(el);
+      return el;
+    }
+
+    /* ---------- Films ---------- */
+
+    function loadFilm(tk) {
+      loading(true);
+      fetchStreams({ imdb: imdb, query: imdb ? '' : original, year: (movie.release_date || '').slice(0, 4), type: 'movie' }).then(function (list) {
+        if (destroyed || tk !== token) return;
+        filmStreams = list;
+        remember(list);
+        drawFilm();
+      }, function (err) {
+        if (destroyed || tk !== token) return;
+        empty(err && err.message);
+      });
+    }
+
+    function drawFilm() {
+      var list = filmStreams.filter(function (s) { return !choice.site || s.site === choice.site; });
+      if (choice.voice) list = ordered(list);
+      if (!list.length) return empty();
+      reset();
+      scroll.append(watchedRow());
+      var h = hash(original);
+      var image = tmdbImage(movie.backdrop_path || movie.poster_path, 'w300');
+      var w = watched();
+      for (var i = 0; i < list.length; i++) {
+        (function (s) {
+          var el = card({ title: s.voice, info: [s.site], quality: s.quality, image: image, hash: h });
+          el.on('hover:enter', function () { playFilm(s); });
+          if (!last && w && w.title === streamTitle(s)) last = el[0];
+          scroll.append(el);
+        })(list[i]);
+      }
+      loading(false);
+    }
+
+    function playFilm(s) {
+      var view = timelineView(hash(original));
+      var o = playObject(s, movie.title || movie.name || original, view);
+      saveChoice({ site: choice.site, voice: s.voice });
+      saveWatched({ title: streamTitle(s) });
+      Lampa.Player.play(o);
+      Lampa.Player.playlist([o]);
+    }
+
+    /* ---------- Series ---------- */
+
+    function episodeHash(season, episode) {
+      return hash([season, season > 10 ? ':' : '', episode, original].join(''));
+    }
+
+    function episodeQuery(season, episode) {
+      return { imdb: imdb, query: imdb ? '' : original, season: season, episode: episode, type: 'series' };
+    }
+
+    function loadSeasons(tk) {
+      loading(true);
+      var need = [];
+      need.push(movie.seasons && movie.seasons.length ? Promise.resolve({ seasons: movie.seasons }) : tmdb('tv/' + movie.id));
+      need.push(imdb ? Promise.resolve({ imdb_id: imdb }) : tmdb('tv/' + movie.id + '/external_ids').catch(function () { return {}; }));
+      Promise.all(need).then(function (r) {
+        if (destroyed || tk !== token) return;
+        imdb = r[1].imdb_id || '';
+        seasons = (r[0].seasons || []).filter(function (s) { return s.season_number > 0; });
+        if (!seasons.length) return empty();
+        var known = false;
+        for (var i = 0; i < seasons.length; i++) if (seasons[i].season_number === choice.season) known = true;
+        if (!known) {
+          var w = watched();
+          choice.season = w && w.season ? w.season : seasons[0].season_number;
+        }
+        refreshFilter();
+        loadSeason(tk);
+      }, function () {
+        if (destroyed || tk !== token) return;
+        empty(t('streamhub_error'));
+      });
+    }
+
+    function loadSeason(tk) {
+      loading(true);
+      var season = choice.season || 1;
+      tmdb('tv/' + movie.id + '/season/' + season).then(function (data) {
+        if (destroyed || tk !== token) return;
+        episodes = data.episodes || [];
+        drawEpisodes();
+      }, function () {
+        if (destroyed || tk !== token) return;
+        empty(t('streamhub_error'));
+      });
+    }
+
+    function aired(ep) {
+      if (!ep.air_date) return true;
+      return new Date(String(ep.air_date).replace(/-/g, '/')).getTime() <= Date.now();
+    }
+
+    function drawEpisodes() {
+      var season = choice.season || 1;
+      if (!episodes.length) return empty();
+      reset();
+      scroll.append(watchedRow());
+      var w = watched();
+      for (var i = 0; i < episodes.length; i++) {
+        (function (ep) {
+          var isAired = aired(ep);
+          var date = '';
+          try { date = ep.air_date ? Lampa.Utils.parseTime(ep.air_date).full : ''; } catch (e) { date = ep.air_date || ''; }
+          var info = [isAired ? date : t('streamhub_not_aired') + (date ? ' · ' + date : '')];
+          if (choice.voice) info.push(choice.voice);
+          var el = card({
+            title: ep.name || t('streamhub_episode') + ' ' + ep.episode_number,
+            time: ep.runtime ? secondsToTime(ep.runtime * 60) : '',
+            info: info,
+            quality: choice.site || '',
+            image: tmdbImage(ep.still_path, 'w300'),
+            number: ep.episode_number,
+            hash: episodeHash(season, ep.episode_number),
+            dim: !isAired
+          });
+          if (isAired) {
+            el.on('hover:enter', function () { enterEpisode(ep); });
+            // A remote's focus on a card fetches its streams ahead, like lampa-ua.
+            el.on('hover:focus', function () { fetchStreams(episodeQuery(season, ep.episode_number)).then(remember, function () {}); });
+          }
+          if (!last && w && w.season === season && w.episode === ep.episode_number) last = el[0];
+          scroll.append(el);
+        })(episodes[i]);
+      }
+      loading(false);
+    }
+
+    function enterEpisode(ep) {
+      var season = choice.season || 1;
+      loading(true);
+      fetchStreams(episodeQuery(season, ep.episode_number)).then(function (list) {
+        if (destroyed) return;
+        loading(false);
+        remember(list);
+        if (!list.length) return noty(t('streamhub_empty'));
+        var hit = matches(list);
+        if (hit.length && (choice.site || choice.voice)) return playEpisode(ep, hit[0]);
+        if (choice.voice) noty(t('streamhub_no_voice'));
+        pickStream(ordered(list), function (s) { playEpisode(ep, s); });
+      }, function (err) {
+        loading(false);
+        noty((err && err.message) || t('streamhub_error'));
+      });
+    }
+
+    function pickStream(list, done) {
+      var items = [];
+      for (var i = 0; i < list.length; i++) {
+        items.push({ title: list[i].voice, subtitle: list[i].site + (list[i].quality ? ' · ' + list[i].quality : ''), stream: list[i] });
+      }
+      Lampa.Select.show({
+        title: t('streamhub_streams'),
+        items: items,
+        onSelect: function (a) { done(a.stream); },
+        onBack: function () { Lampa.Controller.toggle('content'); }
+      });
+    }
+
+    function playEpisode(ep, s) {
+      var season = choice.season || 1;
+      saveChoice({ site: s.site, voice: s.voice });
+      refreshFilter();
+      saveWatched({ season: season, episode: ep.episode_number, title: streamTitle(s) });
+      var title = (movie.name || movie.title || original) + ' · S' + season + 'E' + ep.episode_number;
+      var first = playObject(s, title, timelineView(episodeHash(season, ep.episode_number)));
+      // The rest of the season, resolved with the same site and voice when the player gets there.
+      var playlist = [];
+      for (var i = 0; i < episodes.length; i++) {
+        var e = episodes[i];
+        if (!aired(e)) continue;
+        if (e.episode_number === ep.episode_number) { playlist.push(first); continue; }
+        (function (e) {
+          var cell = { title: (movie.name || original) + ' · S' + season + 'E' + e.episode_number, timeline: timelineView(episodeHash(season, e.episode_number)) };
+          cell.url = function (call) {
+            fetchStreams(episodeQuery(season, e.episode_number)).then(function (list) {
+              var pick = matches(list)[0] || ordered(list)[0];
+              if (pick) {
+                var o = playObject(pick, cell.title);
+                cell.url = o.url;
+                if (o.subtitles) cell.subtitles = o.subtitles;
+                if (o.headers) cell.headers = o.headers;
+                saveWatched({ season: season, episode: e.episode_number, title: streamTitle(pick) });
+              } else cell.url = '';
+              call();
+            }, function () { cell.url = ''; call(); });
+          };
+          playlist.push(cell);
+        })(e);
+      }
+      Lampa.Player.play(first);
+      Lampa.Player.playlist(playlist);
+    }
+
+    /* ---------- Lifecycle ---------- */
+
+    this.create = function () {
+      filter.onSelect = onFilterSelect;
+      filter.onBack = function () { self.start(); };
+      try {
+        filter.render().find('.filter--search').remove();
+        filter.render().find('.filter--sort span').text(t('streamhub_source'));
+        filter.render().find('.filter--filter span').text(t('streamhub_filter'));
+      } catch (e) {}
+      files.render().addClass('shub_online');
+      try { scroll.body().addClass('torrent-list'); } catch (e2) {}
+      files.appendHead(filter.render());
+      files.appendFiles(scroll.render());
+      try { scroll.minus(files.render().find('.explorer__files-head')); } catch (e3) {}
+      refreshFilter();
+      var tk = ++token;
+      if (serial) loadSeasons(tk);
+      else loadFilm(tk);
+      return this.render();
+    };
+
+    this.start = function () {
+      try { if (Lampa.Activity.active().activity !== self.activity) return; } catch (e) {}
+      try { Lampa.Background.immediately(Lampa.Utils.cardImgBackgroundBlur(movie)); } catch (e2) {}
+      var nav = typeof Navigator !== 'undefined' ? Navigator : null;
+      Lampa.Controller.add('content', {
+        toggle: function () {
+          Lampa.Controller.collectionSet(scroll.render(), files.render());
+          Lampa.Controller.collectionFocus(last || false, scroll.render());
+        },
+        up: function () {
+          if (nav && nav.canmove('up')) nav.move('up');
+          else Lampa.Controller.toggle('head');
+        },
+        down: function () { if (nav) nav.move('down'); },
+        right: function () {
+          if (nav && nav.canmove('right')) nav.move('right');
+          else filter.show(t('streamhub_filter'), 'filter');
+        },
+        left: function () {
+          if (nav && nav.canmove('left')) nav.move('left');
+          else Lampa.Controller.toggle('menu');
+        },
+        back: self.back
+      });
+      Lampa.Controller.toggle('content');
+    };
+
+    this.back = function () { Lampa.Activity.backward(); };
+    this.pause = function () {};
+    this.stop = function () {};
+    this.render = function () { return files.render(); };
+    this.destroy = function () {
+      destroyed = true;
+      token++;
+      try { filter.destroy(); } catch (e) {}
+      try { files.destroy(); } catch (e2) {}
+      try { scroll.destroy(); } catch (e3) {}
+    };
   }
 
-  if (Lampa.Manifest && Lampa.Manifest.app_digital >= 155) startPlugin()
-})()
+  /* ---------- Button on the card ---------- */
+
+  function addButton(e) {
+    try {
+      var render = e.object.activity.render();
+      if (!render || render.find('.view--streamhub').length) return;
+      var movie = (e.data && e.data.movie) || {};
+      var btn = $('<div class="full-start__button selector view--streamhub"></div>');
+      btn.attr('data-subtitle', 'StreamHub ' + VERSION);
+      btn.append($(BUTTON_ICON));
+      btn.append($('<span></span>').text(t('streamhub_title')));
+      btn.on('hover:enter', function () {
+        Lampa.Activity.push({
+          url: '',
+          title: t('streamhub_title'),
+          component: COMPONENT,
+          search_one: movie.title || movie.name || '',
+          search_two: movie.original_title || movie.original_name || '',
+          movie: movie,
+          page: 1
+        });
+      });
+      // Next to the other online buttons, else after torrents; other buttons are left alone.
+      var online = render.find('.view--online, .view--ua-sources').last();
+      var torrent = render.find('.view--torrent').first();
+      var buttons = render.find('.full-start-new__buttons, .full-start__buttons').first();
+      if (online.length) online.after(btn);
+      else if (torrent.length) torrent.after(btn);
+      else if (buttons.length) buttons.append(btn);
+      else return;
+      try { if (Lampa.Controller.enabled().name === 'full_start') Lampa.Controller.toggle('full_start'); } catch (err) {}
+    } catch (e2) {}
+  }
+
+  function boot() {
+    if (!$('#shub_style').length) $('body').append($(CSS));
+    try { Lampa.Lang.add(STRINGS); } catch (e) {}
+    Lampa.Component.add(COMPONENT, Component);
+    Lampa.Listener.follow('full', function (e) {
+      if (e.type === 'complite') addButton(e);
+    });
+  }
+
+  if (window.appready) boot();
+  else Lampa.Listener.follow('app', function (e) { if (e.type === 'ready') boot(); });
+})();
