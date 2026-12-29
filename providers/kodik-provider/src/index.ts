@@ -426,17 +426,24 @@ function parseLinks(linksObject: Record<string, Array<{ src?: string }>>): Direc
   return [{ url: best.url, quality: best.quality }];
 }
 
+/* A direct CDN link (cloud2.solodcdn.com/…/720.mp4) plays as MP4. Kodik's proxy links
+   (p12.solodcdn.com/s/m/<base64>/…), which it gives to some regions, answer 500 for the
+   bare .mp4 since Dec 2026 and only serve the HLS playlist, so those keep it. */
+function stripHls(url: string): string {
+  return /\/s\/m\//.test(url) ? url : url.replace(':hls:manifest.m3u8', '');
+}
+
 function decodeKodikSource(source: string): string | null {
   if (!source) return null;
   if (/^https?:\/\//i.test(source) || source.startsWith('//')) {
-    return source.replace(':hls:manifest.m3u8', '');
+    return stripHls(source);
   }
 
   for (let shift = 1; shift <= 25; shift += 1) {
     const decoded = decodeBase64MaybeUrlSafe(rotateLatinDecrypt(source, shift));
     if (!decoded) continue;
     if (!/^https?:\/\//i.test(decoded) && !decoded.startsWith('//')) continue;
-    return decoded.replace(':hls:manifest.m3u8', '');
+    return stripHls(decoded);
   }
 
   return null;
