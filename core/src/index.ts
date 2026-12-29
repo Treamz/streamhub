@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
+import { CallError, MAX_MODULES, callTarget, moduleTarget, moduleTargets, nsId, parseBuiltin, splitNs, type ModuleRef, type Target } from './modules.js';
 
 interface QueryRequest {
   query?: string;
@@ -16,6 +17,8 @@ interface QueryRequest {
   id?: string;
   /** Source ids to use (as providers declare them in /catalogs); unset = every provider. */
   sources?: string[];
+  /** The user's own modules (settings page), asked besides the built-in providers. */
+  modules?: ModuleRef[];
 }
 
 interface Stream {
@@ -49,10 +52,18 @@ interface ProviderResponse {
 }
 
 const PORT = Number(process.env.PORT ?? 8080);
-const PROVIDER_ENDPOINTS = (process.env.PROVIDERS ?? 'http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query')
+// `url` or `url#key` (a module on another server with its PROVIDER_KEY), comma-separated.
+const BUILTIN: Target[] = (process.env.PROVIDERS ?? 'http://sample-provider:4000/query,http://rezka-provider:4100/query,http://kodik-provider:4400/query,http://miruro-provider:4700/query,http://lampa-ua-provider:4900/query')
   .split(',')
   .map((url) => url.trim())
-  .filter(Boolean);
+  .filter(Boolean)
+  .map(parseBuiltin);
+
+const modulesSchema = {
+  type: 'array',
+  maxItems: MAX_MODULES,
+  items: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 500 }, key: { type: 'string', maxLength: 500 } }, additionalProperties: false },
+} as const;
 
 const fastify = Fastify({ logger: true });
 
@@ -93,6 +104,7 @@ fastify.post<{ Body: QueryRequest }>('/query', {
         limit: { type: 'integer', minimum: 1, maximum: 50 },
         id: { type: 'string' },
         sources: { type: 'array', items: { type: 'string' } },
+        modules: modulesSchema,
       },
       additionalProperties: false,
     },
@@ -171,48 +183,40 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     }
   }
 
+  const { modules, ...forward } = normalizedPayload;
+  const userTargets = moduleTargets(modules);
   // A provider-native id only goes to the providers that declared its prefix.
-  let targets = payload.id && !imdbNormalized && !payload.query
-    ? (await providersFor('stream', payload.id)).map((p) => p.endpoint)
-    : PROVIDER_ENDPOINTS;
-  // A source list keeps the providers that declared one of those sources and gives each its own part.
+  let targets: Target[] = payload.id && !imdbNormalized && !payload.query
+    ? await providersFor('stream', payload.id, modules)
+    : [...BUILTIN, ...userTargets];
+  // A source list keeps the providers that declared one of those sources and gives each its own
+  // part (a module's sources are namespaced on the way out and unwrapped here).
   const sourcesFor = new Map<string, string[]>();
   if (payload.sources) {
-    const caps = await loadRegistry();
-    targets = targets.filter((endpoint) => {
-      const p = caps.find((c) => c.endpoint === endpoint);
-      const own = (p?.sources ?? []).map((x) => x.id).filter((id) => payload.sources!.includes(id));
-      if (own.length) sourcesFor.set(endpoint, own);
+    const caps = await registryFor(modules);
+    targets = targets.filter((t) => {
+      const p = caps.find((c) => c.endpoint === t.endpoint);
+      // A module that declares no sources has nothing to switch off: it is always asked.
+      if (t.ns && !p?.sources.length) return true;
+      const own = (p?.sources ?? []).map((x) => x.id).filter((id) => payload.sources!.includes(nsId(t.ns, id)));
+      if (own.length) sourcesFor.set(t.endpoint, own);
       return own.length > 0;
     });
   }
 
   const providerResults = await Promise.all(
-    targets.map(async (endpoint) => {
-      // per-provider timeout to avoid hanging requests
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+    targets.map(async (target) => {
+      const endpoint = target.endpoint;
       try {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(sourcesFor.has(endpoint) ? { ...normalizedPayload, sources: sourcesFor.get(endpoint) } : normalizedPayload),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`Provider ${endpoint} responded with ${response.status}`);
-        }
-        const data = (await response.json()) as ProviderResponse;
+        const body = sourcesFor.has(endpoint) ? { ...forward, sources: sourcesFor.get(endpoint) } : forward;
+        const data = await callTarget<ProviderResponse>(target, '/query', body);
         return { endpoint, data };
       } catch (error) {
-        const message = (error as Error).name === 'AbortError'
+        const message = (error as Error).name === 'TimeoutError' || (error as Error).name === 'AbortError'
           ? 'Timed out after 8s'
           : (error as Error).message;
         request.log.error({ err: error, endpoint }, 'Provider call failed');
         return { endpoint, error: message };
-      } finally {
-        clearTimeout(timeout);
       }
     })
   );
@@ -300,9 +304,7 @@ interface SourceDef {
   anime?: boolean;
 }
 
-interface ProviderCapabilities {
-  endpoint: string;
-  base: string;
+interface ProviderCapabilities extends Target {
   provider: { id: string; name: string };
   catalogs: CatalogDef[];
   meta: string[];
@@ -314,25 +316,61 @@ const REGISTRY_TTL_MS = 10 * 60 * 1000;
 let registry: { at: number; ok: boolean; list: ProviderCapabilities[] } | null = null;
 let registryJob: Promise<ProviderCapabilities[]> | null = null;
 
-function baseOf(endpoint: string): string {
-  return endpoint.replace(/\/query\/?$/, '');
+async function fetchJson<T>(url: string, init: { method?: string; body?: unknown } = {}, timeoutMs = 8000): Promise<T> {
+  return callTarget<T>({ endpoint: url, base: url }, '', init.body, timeoutMs);
 }
 
-async function fetchJson<T>(url: string, init: { method?: string; body?: unknown } = {}, timeoutMs = 8000): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+type RawCaps = {
+  catalogs?: CatalogDef[];
+  meta?: { idPrefixes?: string[] };
+  stream?: { idPrefixes?: string[] };
+  provider?: { id: string; name: string };
+  sources?: SourceDef[];
+};
+
+/** A provider's /catalogs; a user module's catalog and source ids come back namespaced. */
+async function capsOf(target: Target): Promise<ProviderCapabilities> {
+  const caps = await callTarget<RawCaps>(target, '/catalogs', undefined, 4000);
+  const fallbackId = target.ns ?? new URL(target.base).hostname.replace(/-provider$/, '');
+  const ns = target.ns;
+  return {
+    ...target,
+    provider: ns
+      ? { id: ns, name: String(caps.provider?.name ?? new URL(target.base).host).slice(0, 60) }
+      : caps.provider ?? { id: fallbackId, name: fallbackId },
+    sources: (caps.sources ?? []).slice(0, 50).map((x) => ({ ...x, id: nsId(ns, x.id) })),
+    catalogs: (caps.catalogs ?? []).slice(0, 50).filter((c) => c.type === 'movie' || c.type === 'series').map((c) => ({ ...c, id: nsId(ns, c.id) })),
+    meta: caps.meta?.idPrefixes ?? [],
+    stream: caps.stream?.idPrefixes ?? [],
+  };
+}
+
+const moduleCache = new Map<string, { at: number; ttl: number; caps: ProviderCapabilities | null; error?: string }>();
+
+/** A user module's capabilities, cached 10 min (a failure 1 min); null when it has no /catalogs. */
+async function moduleCaps(target: Target): Promise<{ caps: ProviderCapabilities | null; error?: string }> {
+  const key = `${target.base}|${target.key ?? ''}`;
+  const hit = moduleCache.get(key);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit;
+  let entry: { at: number; ttl: number; caps: ProviderCapabilities | null; error?: string };
   try {
-    const res = await fetch(url, {
-      method: init.method ?? 'GET',
-      headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
-      body: init.body ? JSON.stringify(init.body) : undefined,
-      signal: controller.signal,
-    });
-    if (!res.ok) throw Object.assign(new Error(`${url} responded with ${res.status}`), { status: res.status });
-    return (await res.json()) as T;
-  } finally {
-    clearTimeout(timer);
+    entry = { at: Date.now(), ttl: REGISTRY_TTL_MS, caps: await capsOf(target) };
+  } catch (err) {
+    const status = (err as CallError).status;
+    entry = status === 404
+      ? { at: Date.now(), ttl: REGISTRY_TTL_MS, caps: null }
+      : { at: Date.now(), ttl: 60_000, caps: null, error: (err as Error).message };
   }
+  moduleCache.set(key, entry);
+  if (moduleCache.size > 2000) moduleCache.delete(moduleCache.keys().next().value!);
+  return entry;
+}
+
+/** Built-in providers plus the user's modules. */
+async function registryFor(modules?: ModuleRef[]): Promise<ProviderCapabilities[]> {
+  const builtin = await loadRegistry();
+  const extra = await Promise.all(moduleTargets(modules).map(moduleCaps));
+  return [...builtin, ...extra.map((x) => x.caps).filter((c): c is ProviderCapabilities => !!c)];
 }
 
 async function loadRegistry(): Promise<ProviderCapabilities[]> {
@@ -341,26 +379,9 @@ async function loadRegistry(): Promise<ProviderCapabilities[]> {
   if (registryJob) return registryJob;
   registryJob = (async () => {
     let ok = true;
-    const rows = await Promise.all(PROVIDER_ENDPOINTS.map(async (endpoint) => {
-      const base = baseOf(endpoint);
+    const rows = await Promise.all(BUILTIN.map(async (target) => {
       try {
-        const caps = await fetchJson<{
-          catalogs?: CatalogDef[];
-          meta?: { idPrefixes?: string[] };
-          stream?: { idPrefixes?: string[] };
-          provider?: { id: string; name: string };
-          sources?: SourceDef[];
-        }>(`${base}/catalogs`, {}, 4000);
-        const fallbackId = new URL(base).hostname.replace(/-provider$/, '');
-        return {
-          endpoint,
-          base,
-          provider: caps.provider ?? { id: fallbackId, name: fallbackId },
-          sources: caps.sources ?? [],
-          catalogs: caps.catalogs ?? [],
-          meta: caps.meta?.idPrefixes ?? [],
-          stream: caps.stream?.idPrefixes ?? [],
-        } satisfies ProviderCapabilities;
+        return await capsOf(target);
       } catch (err) {
         // 404: the provider has no catalogs, which is fine. Anything else: retry sooner.
         if ((err as { status?: number }).status !== 404) ok = false;
@@ -376,30 +397,14 @@ async function loadRegistry(): Promise<ProviderCapabilities[]> {
   return registryJob;
 }
 
-async function providersFor(kind: 'meta' | 'stream', id: string): Promise<ProviderCapabilities[]> {
-  const list = await loadRegistry();
+async function providersFor(kind: 'meta' | 'stream', id: string, modules?: ModuleRef[]): Promise<ProviderCapabilities[]> {
+  const list = await registryFor(modules);
   return list.filter((p) => p[kind].some((prefix) => id.startsWith(prefix)));
 }
 
 const looseObject = { type: 'object', additionalProperties: true } as const;
 
-fastify.get('/catalogs', {
-  schema: {
-    summary: 'Catalogs every provider offers, plus the id prefixes they resolve',
-    response: {
-      200: {
-        type: 'object',
-        properties: {
-          catalogs: { type: 'array', items: looseObject },
-          metaIdPrefixes: { type: 'array', items: { type: 'string' } },
-          providers: { type: 'array', items: looseObject },
-          streamIdPrefixes: { type: 'array', items: { type: 'string' } },
-        },
-      },
-    },
-  },
-}, async () => {
-  const list = await loadRegistry();
+function catalogsAnswer(list: ProviderCapabilities[]) {
   const seen = new Set<string>();
   const catalogs: Array<CatalogDef & { provider: string }> = [];
   for (const p of list) {
@@ -407,17 +412,90 @@ fastify.get('/catalogs', {
       const key = `${c.type}:${c.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      catalogs.push({ ...c, provider: p.base });
+      catalogs.push({ ...c, provider: p.ns ?? p.base });
     }
   }
   const uniq = (xs: string[]) => [...new Set(xs)];
   return {
     catalogs,
     // What a configuration page can offer: each provider with the sources it can switch.
-    providers: list.map((p) => ({ id: p.provider.id, name: p.provider.name, sources: p.sources })),
+    providers: list.map((p) => ({ id: p.provider.id, name: p.provider.name, sources: p.sources, ...(p.ns ? { module: true } : {}) })),
     metaIdPrefixes: uniq(list.flatMap((p) => p.meta)),
     streamIdPrefixes: uniq(list.flatMap((p) => p.stream)),
   };
+}
+
+const catalogsResponse = {
+  200: {
+    type: 'object',
+    properties: {
+      catalogs: { type: 'array', items: looseObject },
+      metaIdPrefixes: { type: 'array', items: { type: 'string' } },
+      providers: { type: 'array', items: looseObject },
+      streamIdPrefixes: { type: 'array', items: { type: 'string' } },
+      modules: { type: 'array', items: looseObject },
+    },
+  },
+};
+
+fastify.get('/catalogs', {
+  schema: { summary: 'Catalogs every provider offers, plus the id prefixes they resolve', response: catalogsResponse },
+}, async () => catalogsAnswer(await loadRegistry()));
+
+fastify.post<{ Body: { modules?: ModuleRef[] } }>('/catalogs', {
+  schema: {
+    summary: 'The same, with the user\'s own modules added (their ids namespaced)',
+    body: { type: 'object', properties: { modules: modulesSchema }, additionalProperties: false },
+    response: catalogsResponse,
+  },
+}, async (request) => {
+  const refs = (request.body?.modules ?? []).slice(0, MAX_MODULES);
+  const answer = catalogsAnswer(await registryFor(refs));
+  // Each module as given: its namespace, and why it is not working, if it is not.
+  const modules = await Promise.all(refs.map(async (ref) => {
+    try {
+      const t = moduleTarget(ref);
+      return { url: ref.url, ns: t.ns, error: (await moduleCaps(t)).error };
+    } catch (err) {
+      return { url: ref.url, error: (err as Error).message };
+    }
+  }));
+  return { ...answer, modules };
+});
+
+// The settings page checks a module before adding it: its name, sources and catalogs, or why not.
+fastify.post<{ Body: ModuleRef }>('/modules/check', {
+  schema: {
+    summary: 'Check a user module address',
+    body: { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 500 }, key: { type: 'string', maxLength: 500 } }, additionalProperties: false },
+  },
+}, async (request, reply) => {
+  let target: Target;
+  try {
+    target = moduleTarget(request.body);
+  } catch (err) {
+    reply.code(400);
+    return { ok: false, error: (err as Error).message };
+  }
+  try {
+    const caps = await capsOf(target);
+    moduleCache.set(`${target.base}|${target.key ?? ''}`, { at: Date.now(), ttl: REGISTRY_TTL_MS, caps });
+    return { ok: true, url: target.base, ns: target.ns, ...catalogsAnswer([caps]) };
+  } catch (err) {
+    const status = (err as CallError).status;
+    if (status === 404) {
+      // No /catalogs: still usable for streams if /query answers.
+      try {
+        await callTarget(target, '/query', { query: 'test', type: 'any', limit: 1 });
+        return { ok: true, url: target.base, ns: target.ns, ...catalogsAnswer([{ ...target, provider: { id: target.ns!, name: new URL(target.base).host }, catalogs: [], sources: [], meta: [], stream: [] }]) };
+      } catch (err2) {
+        reply.code(400);
+        return { ok: false, error: (err2 as Error).message };
+      }
+    }
+    reply.code(400);
+    return { ok: false, error: status === 401 || status === 403 ? 'wrong or missing key' : (err as Error).message };
+  }
 });
 
 interface CatalogRequest {
@@ -426,6 +504,7 @@ interface CatalogRequest {
   search?: string;
   genre?: string;
   skip?: number;
+  modules?: ModuleRef[];
 }
 
 fastify.post<{ Body: CatalogRequest }>('/catalog', {
@@ -440,20 +519,22 @@ fastify.post<{ Body: CatalogRequest }>('/catalog', {
         search: { type: 'string' },
         genre: { type: 'string' },
         skip: { type: 'integer', minimum: 0 },
+        modules: modulesSchema,
       },
       additionalProperties: false,
     },
     response: { 200: { type: 'object', properties: { items: { type: 'array', items: looseObject } } } },
   },
 }, async (request, reply) => {
-  const { type, id } = request.body;
-  const owner = (await loadRegistry()).find((p) => p.catalogs.some((c) => c.id === id && c.type === type));
+  const { type, id, modules, ...rest } = request.body;
+  const owner = (await registryFor(splitNs(id)[0] ? modules : undefined)).find((p) => p.catalogs.some((c) => c.id === id && c.type === type));
   if (!owner) {
     reply.code(404);
     return { items: [] };
   }
   try {
-    const data = await fetchJson<{ items?: unknown[] }>(`${owner.base}/catalog`, { method: 'POST', body: request.body });
+    // A module gets its own catalog id back, without the namespace.
+    const data = await callTarget<{ items?: unknown[] }>(owner, '/catalog', { ...rest, type, id: splitNs(id)[1] });
     return { items: data.items ?? [] };
   } catch (err) {
     request.log.error({ err, provider: owner.base }, 'catalog failed');
@@ -462,21 +543,22 @@ fastify.post<{ Body: CatalogRequest }>('/catalog', {
   }
 });
 
-fastify.post<{ Body: { type?: string; id: string } }>('/meta', {
+fastify.post<{ Body: { type?: string; id: string; modules?: ModuleRef[] } }>('/meta', {
   schema: {
     summary: 'Full card (description, episodes) for a provider-native id',
     body: {
       type: 'object',
       required: ['id'],
-      properties: { type: { type: 'string' }, id: { type: 'string' } },
+      properties: { type: { type: 'string' }, id: { type: 'string' }, modules: modulesSchema },
       additionalProperties: false,
     },
     response: { 200: { type: 'object', properties: { meta: { ...looseObject, nullable: true } } } },
   },
 }, async (request) => {
-  for (const p of await providersFor('meta', request.body.id)) {
+  const { modules, ...body } = request.body;
+  for (const p of await providersFor('meta', body.id, modules)) {
     try {
-      const data = await fetchJson<{ meta?: unknown }>(`${p.base}/meta`, { method: 'POST', body: request.body });
+      const data = await callTarget<{ meta?: unknown }>(p, '/meta', body);
       if (data.meta) return { meta: data.meta };
     } catch (err) {
       request.log.warn({ err, provider: p.base }, 'meta failed');

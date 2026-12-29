@@ -12,6 +12,8 @@ import { QUALITY_GROUPS, type AddonConfig } from './config.js';
 export interface PageProvider {
   id: string;
   name: string;
+  /** One of the user's own modules (its id is its namespace, `u1a2b3c`). */
+  module?: boolean;
   sources: Array<{ id: string; name: string; description?: string; anime?: boolean }>;
 }
 
@@ -30,6 +32,8 @@ export interface PageState {
   providers: PageProvider[];
   catalogs: PageCatalog[];
   config: AddonConfig;
+  /** The user's own modules with their namespace and, when one is not working, why. */
+  modules?: Array<{ url: string; key?: string; ns?: string; error?: string }>;
 }
 
 // dist/web next to the compiled server; WEB_DIR overrides it (the dev stack runs src/ with ts-node).

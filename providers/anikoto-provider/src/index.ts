@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { timingSafeEqual as keyEqual } from 'node:crypto';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { fromImdb, fromKitsu, warmList, type Target } from './mapping.js';
@@ -86,6 +87,17 @@ function toStream(src: MegaplaySource, series: boolean): Stream {
 }
 
 const fastify = Fastify({ logger: true });
+
+// PROVIDER_KEY: when set, the Core routes answer only with `Authorization: Bearer <key>`, so a
+// module on its own server is not open to everyone. Health and the signed media routes stay open.
+const PROVIDER_KEY = process.env.PROVIDER_KEY ?? '';
+const KEYED_ROUTES = new Set(['/query', '/catalogs', '/catalog', '/meta']);
+fastify.addHook('onRequest', async (request, reply) => {
+  if (!PROVIDER_KEY || !KEYED_ROUTES.has(request.url.split('?')[0])) return;
+  const got = Buffer.from(String(request.headers.authorization ?? ''));
+  const want = Buffer.from(`Bearer ${PROVIDER_KEY}`);
+  if (got.length !== want.length || !keyEqual(got, want)) return reply.code(401).send({ error: 'unauthorized' });
+});
 
 fastify.get('/health', async () => ({ status: 'ok', publicUrl: PUBLIC_URL }));
 

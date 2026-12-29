@@ -1,19 +1,30 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Copy01Icon, Globe02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { Copy01Icon, Delete02Icon, Globe02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox';
+import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { CATALOG_TEXT, PROVIDER_TEXT, LANGS, LANG_SHORT, SOURCE_TEXT, TEXT, pickLang, saveLang, type Lang } from './i18n';
+
+type Provider = PageState['providers'][number];
+type Catalog = PageState['catalogs'][number];
+interface Module {
+  url: string;
+  key?: string;
+  ns?: string;
+  error?: string;
+}
 
 export interface PageState {
   name: string;
   version: string;
   logo?: string;
-  providers: Array<{ id: string; name: string; sources: Array<{ id: string; name: string; description?: string; anime?: boolean }> }>;
+  modules?: Module[];
+  providers: Array<{ id: string; name: string; module?: boolean; sources: Array<{ id: string; name: string; description?: string; anime?: boolean }> }>;
   catalogs: Array<{ id: string; type: string; name: string; search?: boolean }>;
-  config: { sources?: string[]; catalogs?: string[]; qualityFilter: string[]; sort: 'source' | 'quality'; realdebrid?: string };
+  config: { sources?: string[]; catalogs?: string[]; qualityFilter: string[]; sort: 'source' | 'quality'; realdebrid?: string; stored?: string };
   qualityGroups: string[];
 }
 
@@ -21,12 +32,12 @@ const QUALITY_LABEL: Record<string, string> = { '2160p': '4K', '1080p': '1080p',
 const GREEN = '#34c759';
 
 /** The manifest config segment, defaults left out (same rules as src/config.ts serializeConfig). */
-function configSegment(state: PageState, sources: Set<string>, catalogs: Set<string>, hidden: Set<string>, sort: string) {
-  const allSources = state.providers.flatMap((p) => p.sources.map((s) => s.id));
+function configSegment(state: PageState, providerList: Provider[], catalogList: Catalog[], sources: Set<string>, catalogs: Set<string>, hidden: Set<string>, sort: string) {
+  const allSources = providerList.flatMap((p) => p.sources.map((s) => s.id));
   const parts: string[] = [];
   if (sources.size !== allSources.length) parts.push(`sources=${allSources.filter((id) => sources.has(id)).join(',')}`);
   // Ids, not rows: "streamhub-any" is both the Movies and the Series search.
-  const catalogIds = [...new Set(state.catalogs.map((c) => c.id))];
+  const catalogIds = [...new Set(catalogList.map((c) => c.id))];
   if (catalogIds.some((id) => !catalogs.has(id))) {
     const on = catalogIds.filter((id) => catalogs.has(id));
     parts.push(`catalogs=${on.length ? on.join(',') : 'none'}`);
@@ -69,7 +80,16 @@ export function App({ state }: { state: PageState }) {
   const [lang, setLang] = useState<Lang>(pickLang);
   const T = TEXT[lang];
   const cfg = state.config;
-  const allSources = useMemo(() => state.providers.flatMap((p) => p.sources.map((s) => s.id)), [state]);
+  const allSources = state.providers.flatMap((p) => p.sources.map((s) => s.id));
+  // The user's modules add providers (with their sources) and catalogs to the lists.
+  const [providerList, setProviderList] = useState<Provider[]>(state.providers);
+  const [catalogList, setCatalogList] = useState<Catalog[]>(state.catalogs);
+  const [modules, setModules] = useState<Module[]>(state.modules ?? []);
+  const [draft, setDraft] = useState({ url: '', key: '' });
+  const [checking, setChecking] = useState(false);
+  const [moduleError, setModuleError] = useState('');
+  const [savedId, setSavedId] = useState<{ for: string; id: string } | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const [sources, setSources] = useState(() => new Set(cfg.sources ? allSources.filter((id) => cfg.sources!.includes(id)) : allSources));
   const [catalogs, setCatalogs] = useState(() => new Set(state.catalogs.map((c) => c.id).filter((id) => !cfg.catalogs || cfg.catalogs.includes(id))));
@@ -89,9 +109,68 @@ export function App({ state }: { state: PageState }) {
     return next;
   };
 
-  const segment = configSegment(state, sources, catalogs, hidden, sort);
-  const url = `${location.origin}${segment ? `/${encodeURIComponent(segment)}` : ''}/manifest.json`;
-  const none = sources.size === 0;
+  const segment = configSegment(state, providerList, catalogList, sources, catalogs, hidden, sort);
+  // With modules the settings are saved on the server and the link carries only their id.
+  const saveKey = modules.length ? JSON.stringify({ config: segment, modules: modules.map((m) => ({ url: m.url, ...(m.key ? { key: m.key } : {}) })) }) : '';
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!saveKey || savedId?.for === saveKey) return;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      fetch('/configure/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: saveKey })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((d: { id: string }) => {
+          setSavedId({ for: saveKey, id: d.id });
+          setSaveFailed(false);
+        })
+        .catch(() => setSaveFailed(true));
+    }, 350);
+    return () => clearTimeout(saveTimer.current);
+  }, [saveKey, savedId]);
+  const saving = Boolean(saveKey) && savedId?.for !== saveKey;
+  const linkSegment = saveKey ? (savedId?.for === saveKey ? `c=${savedId.id}` : '') : segment;
+  // `c=<id>` stays readable; other settings are encoded (they hold `|` and `,`).
+  const url = `${location.origin}${linkSegment ? `/${linkSegment.startsWith('c=') ? linkSegment : encodeURIComponent(linkSegment)}` : ''}/manifest.json`;
+  const none = providerList.every((p) => p.sources.every((s) => !sources.has(s.id))) && !providerList.some((p) => p.module && !p.sources.length);
+
+  const addModule = async () => {
+    setModuleError('');
+    if (modules.length >= 5) return setModuleError(T.moduleMax);
+    setChecking(true);
+    try {
+      const res = await fetch('/configure/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: draft.url.trim(), ...(draft.key.trim() ? { key: draft.key.trim() } : {}) }),
+      });
+      const data = (await res.json()) as { ok: boolean; error?: string; url?: string; ns?: string; providers?: Provider[]; catalogs?: Array<Catalog & { extra?: Array<{ name: string; isRequired?: boolean }> }> };
+      if (!data.ok || !data.ns) return setModuleError(data.error ?? 'error');
+      if (modules.some((m) => m.ns === data.ns)) return setModuleError(T.moduleDup);
+      const added = (data.providers ?? []).map((p) => ({ ...p, module: true }));
+      const addedCatalogs = (data.catalogs ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, search: (c.extra ?? []).some((e) => e.name === 'search' && e.isRequired) }));
+      setModules((list) => [...list, { url: data.url ?? draft.url.trim(), key: draft.key.trim() || undefined, ns: data.ns }]);
+      setProviderList((list) => [...list, ...added]);
+      setCatalogList((list) => [...list, ...addedCatalogs]);
+      setSources((set) => new Set([...set, ...added.flatMap((p) => p.sources.map((x) => x.id))]));
+      setCatalogs((set) => new Set([...set, ...addedCatalogs.map((c) => c.id)]));
+      setDraft({ url: '', key: '' });
+    } catch (err) {
+      setModuleError((err as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const removeModule = (m: Module) => {
+    const ns = m.ns;
+    setModules((list) => list.filter((x) => x !== m));
+    if (!ns) return;
+    const mine = (id: string) => id.startsWith(`${ns}~`);
+    setProviderList((list) => list.filter((p) => p.id !== ns));
+    setCatalogList((list) => list.filter((c) => !mine(c.id)));
+    setSources((set) => new Set([...set].filter((id) => !mine(id))));
+    setCatalogs((set) => new Set([...set].filter((id) => !mine(id))));
+  };
 
   const copy = () => {
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(new Error('no clipboard'))).then(
@@ -105,11 +184,14 @@ export function App({ state }: { state: PageState }) {
 
   // A provider with several sources is a group of its own (lampa-ua's sites); the providers
   // that are one source each share one group.
-  const multi = state.providers.filter((p) => p.sources.length > 1);
-  const single = state.providers.filter((p) => p.sources.length === 1);
+  // Each of the user's modules is a group of its own, after the built-in ones.
+  const builtin = providerList.filter((p) => !p.module);
+  const multi = builtin.filter((p) => p.sources.length > 1);
+  const single = builtin.filter((p) => p.sources.length === 1);
   const providers = [
     ...multi.map((p) => ({ id: p.id, name: PROVIDER_TEXT[p.id]?.[lang] ?? p.name, sources: p.sources })),
     ...(single.length ? [{ id: 'other', name: multi.length ? PROVIDER_TEXT.other[lang] : '', sources: single.flatMap((p) => p.sources) }] : []),
+    ...providerList.filter((p) => p.module && p.sources.length).map((p) => ({ id: p.id, name: p.name, sources: p.sources })),
   ];
   const qualityLabel = (q: string) => QUALITY_LABEL[q] ?? (q === '480p' ? T.q480 : T.qUnknown);
 
@@ -147,7 +229,7 @@ export function App({ state }: { state: PageState }) {
               const allOn = ids.every((id) => sources.has(id));
               return (
                 <div key={p.id}>
-                  {p.name && (
+                  {(p.name || ids.length > 1) && (
                     <div className="mb-1 flex min-h-8 items-center justify-between gap-3">
                       <span className="text-[12px] font-semibold tracking-wide text-neutral-400 uppercase">{p.name}</span>
                       {ids.length > 1 && (
@@ -189,9 +271,9 @@ export function App({ state }: { state: PageState }) {
           {none && <p className="mt-3 text-[13px] text-rose-400">{T.sourcesWarn}</p>}
         </Panel>
 
-        {state.catalogs.length > 0 && (
+        {catalogList.length > 0 && (
           <Panel title={T.catalogsH} hint={T.catalogsHint}>
-            {state.catalogs.map((c) => (
+            {catalogList.map((c) => (
               <Row
                 key={`${c.type}:${c.id}`}
                 title={CATALOG_TEXT[c.id]?.[lang] ?? c.name}
@@ -201,6 +283,58 @@ export function App({ state }: { state: PageState }) {
             ))}
           </Panel>
         )}
+
+        <Panel title={T.modulesH} hint={T.modulesHint}>
+          {modules.map((m) => {
+            const p = providerList.find((x) => x.id === m.ns);
+            return (
+              <Row
+                key={m.url}
+                title={p?.name ?? m.url}
+                detail={
+                  <span className={m.error ? 'text-rose-400' : undefined}>
+                    {m.error ? `${T.moduleDown}: ${m.error}` : p && !p.sources.length ? `${m.url} · ${T.moduleAlways}` : m.url}
+                  </span>
+                }
+                control={
+                  <GlassButton size="sm" className="w-8 !px-0" aria-label={T.remove} icon={<HugeiconsIcon icon={Delete02Icon} />} onClick={() => removeModule(m)} />
+                }
+              />
+            );
+          })}
+          <form
+            className="mt-2 flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (draft.url.trim() && !checking) void addModule();
+            }}
+          >
+            <GlassInput
+              className="w-full"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={T.moduleUrl}
+              value={draft.url}
+              onValueChange={(v: string) => setDraft((d) => ({ ...d, url: v }))}
+            />
+            <div className="flex items-center gap-2">
+              <GlassInput
+                className="min-w-0 flex-1"
+                type="password"
+                autoComplete="off"
+                placeholder={T.moduleKey}
+                value={draft.key}
+                onValueChange={(v: string) => setDraft((d) => ({ ...d, key: v }))}
+              />
+              <GlassButton type="submit" disabled={!draft.url.trim() || checking}>
+                {checking ? T.checking : T.add}
+              </GlassButton>
+            </div>
+            {moduleError && <p className="text-[13px] text-rose-400">{moduleError}</p>}
+          </form>
+        </Panel>
 
         <Panel title={T.qualityH} hint={T.qualityHint}>
           <div className="flex flex-wrap gap-x-6 gap-y-3 pt-1">
@@ -227,7 +361,8 @@ export function App({ state }: { state: PageState }) {
         />
 
         <Panel title={T.linkH} hint={T.linkHint}>
-          <code className="block rounded-2xl bg-black/40 px-3 py-2.5 font-mono text-[12px] break-all text-neutral-300">{url}</code>
+          <code className="block rounded-2xl bg-black/40 px-3 py-2.5 font-mono text-[12px] break-all text-neutral-300">{saving ? T.saving : url}</code>
+          {saveFailed && <p className="mt-2 text-[13px] text-rose-400">{T.saveFailed}</p>}
         </Panel>
       </main>
 
@@ -237,14 +372,14 @@ export function App({ state }: { state: PageState }) {
             size="lg"
             material="tinted"
             className="flex-1 bg-violet-600 text-white"
-            disabled={none}
+            disabled={none || saving}
             onClick={() => {
               window.location.href = `stremio://${url.replace(/^https?:\/\//, '')}`;
             }}
           >
             {T.install}
           </GlassButton>
-          <GlassButtonGroup size="lg" aria-label={T.actions}>
+          <GlassButtonGroup size="lg" aria-label={T.actions} disabled={saving}>
             <GlassButtonGroupItem reveal={copied ? T.copied : T.copy} onClick={copy}>
               <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} />
             </GlassButtonGroupItem>

@@ -183,6 +183,10 @@ services:
       - STREMIO_ID=org.streamhub
       - STREMIO_NAME=StreamHub
       - NODE_ENV=production
+      # Saved configurations (the c=<id> links with the users' own modules) outlive rebuilds.
+      - CONFIG_DIR=/data/configs
+    volumes:
+      - streamhub-configs:/data/configs
     depends_on: [core]
     networks: [internal, addon_torrentio-network]
     logging: *logging
@@ -212,6 +216,9 @@ services:
       - traefik.http.routers.streamhub-lampa.rule=Host(`${LAMPA_HOST}`)
       - traefik.http.routers.streamhub-lampa.tls.certresolver=letsencrypt
       - traefik.http.services.streamhub-lampa.loadbalancer.server.port=7011
+
+volumes:
+  streamhub-configs:
 
 networks:
   internal: {}

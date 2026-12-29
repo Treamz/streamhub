@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { timingSafeEqual as keyEqual } from 'node:crypto';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -112,6 +113,17 @@ function engineGet(pathname: string): Promise<{ status: number; headers: http.In
 
 // Play tokens are base64 JSON of a few hundred characters; Fastify's default cap is 100.
 const fastify = Fastify({ logger: true, maxParamLength: 4096 });
+
+// PROVIDER_KEY: when set, the Core routes answer only with `Authorization: Bearer <key>`, so a
+// module on its own server is not open to everyone. Health and the signed media routes stay open.
+const PROVIDER_KEY = process.env.PROVIDER_KEY ?? '';
+const KEYED_ROUTES = new Set(['/query', '/catalogs', '/catalog', '/meta']);
+fastify.addHook('onRequest', async (request, reply) => {
+  if (!PROVIDER_KEY || !KEYED_ROUTES.has(request.url.split('?')[0])) return;
+  const got = Buffer.from(String(request.headers.authorization ?? ''));
+  const want = Buffer.from(`Bearer ${PROVIDER_KEY}`);
+  if (got.length !== want.length || !keyEqual(got, want)) return reply.code(401).send({ error: 'unauthorized' });
+});
 
 fastify.get('/health', async () => {
   const res = await engineGet('/health');

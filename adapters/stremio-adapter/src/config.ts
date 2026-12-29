@@ -7,9 +7,13 @@
  *   qualityfilter=480p,unknown     quality groups to hide
  *   sort=quality                   "source" (provider order, default) or "quality"
  *   realdebrid=KEY                 Real-Debrid key for magnet links
+ *   c=Ab12Cd34Ef56                 a saved configuration (store.ts): its settings and the user's
+ *                                  own modules; keys given next to it override its settings
  *
  * Defaults are left out when serialising, so the plain URL is the default configuration.
  */
+
+import { loadConfig, type ModuleRef } from './store.js';
 
 export const QUALITY_GROUPS = ['2160p', '1080p', '720p', '480p', 'unknown'] as const;
 export type QualityGroup = (typeof QUALITY_GROUPS)[number];
@@ -22,6 +26,10 @@ export interface AddonConfig {
   qualityFilter: QualityGroup[];
   sort: SortMode;
   realdebrid?: string;
+  /** The user's own modules (only from a saved configuration). */
+  modules?: ModuleRef[];
+  /** The saved configuration this came from. */
+  stored?: string;
 }
 
 export const DEFAULT_CONFIG: AddonConfig = { qualityFilter: [], sort: 'source' };
@@ -48,8 +56,35 @@ export function parseConfig(segment?: string): AddonConfig {
     else if (key === 'qualityfilter') config.qualityFilter = list.filter((x): x is QualityGroup => (QUALITY_GROUPS as readonly string[]).includes(x));
     else if (key === 'sort' && (SORTS as readonly string[]).includes(value)) config.sort = value as SortMode;
     else if (key === 'realdebrid' && value) config.realdebrid = value;
+    else if (key === 'c' && value) config.stored = value;
   }
   return config;
+}
+
+/** parseConfig, with a saved configuration (`c=<id>`) loaded under the keys given beside it. */
+export async function resolveConfig(segment?: string): Promise<AddonConfig | null> {
+  const config = parseConfig(segment);
+  if (!config.stored) return config;
+  const saved = await loadConfig(config.stored);
+  if (!saved) return null;
+  const base = parseConfig(saved.config);
+  let raw = segment ?? '';
+  try {
+    raw = decodeURIComponent(raw);
+  } catch {
+    /* keep it as is */
+  }
+  const own = parseConfig(raw);
+  const has = (k: string) => raw.split('|').some((pair) => pair.trim().toLowerCase().startsWith(`${k}=`));
+  return {
+    sources: has('sources') ? own.sources : base.sources,
+    catalogs: has('catalogs') ? own.catalogs : base.catalogs,
+    qualityFilter: has('qualityfilter') ? own.qualityFilter : base.qualityFilter,
+    sort: has('sort') ? own.sort : base.sort,
+    realdebrid: own.realdebrid ?? base.realdebrid,
+    modules: saved.modules,
+    stored: config.stored,
+  };
 }
 
 /** Looks like a config segment rather than a route name ("manifest.json", "catalog", …). */
@@ -64,6 +99,7 @@ export function serializeConfig(config: AddonConfig, all: { sources: string[]; c
   if (config.qualityFilter.length) parts.push(`qualityfilter=${config.qualityFilter.join(',')}`);
   if (config.sort !== 'source') parts.push(`sort=${config.sort}`);
   if (config.realdebrid) parts.push(`realdebrid=${config.realdebrid}`);
+  if (config.stored) parts.unshift(`c=${config.stored}`);
   return parts.join('|');
 }
 

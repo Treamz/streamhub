@@ -106,6 +106,11 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
   Example: `https://streamhub.treamz.me/sources=uakino,rezka|sort=quality/manifest.json`.
 - The settings page is `/configure`: a React app in `adapters/stremio-adapter/web/` built from the [Liquid Glass](https://github.com/bilalgursen/liquid-glass) components (WebGL2 glass, copied verbatim into `web/src/components/liquid-glass/`), Vite and Tailwind v4. `npm run build` builds it into `dist/web`; the adapter inlines the page state into its `index.html` and serves the files under `/ui/`. `npm run dev:web` runs it live against an adapter on `localhost:7010` (`ADAPTER_URL`), which answers `/configure.json`.
 
+**Modules on other servers.**
+- Any provider can run on its own server: `deploy/module/deploy-module.sh <provider> root@host [domain]`. It copies the provider, starts it with Docker (with a domain, behind Caddy over HTTPS), makes a random `PROVIDER_KEY` and prints the address and key. Tokens it needs (`KODIK_TOKEN`, `TMDB_API_KEY`, `UA_PROXY_URL`…) go into `/opt/streamhub-<provider>/.env` on that server.
+- Plug it in for everyone in Core's `PROVIDERS` as `https://host/query#KEY`, or for yourself on the settings page under "Your modules" (address and key). Your modules are saved on the server and the install link becomes short: `/c=<id>/manifest.json`.
+- Core only reaches public addresses for user modules (no `localhost`, `10.*`, `172.16–31.*`, `192.168.*`, link-local or CGNAT, checked at connect time), follows no redirects and stops at 8 s and 5 MB.
+
 **`lampa-adapter`**
 - Serves `/plugin.js`, `/online_mod.js` and `/streams?imdb=&query=&season=&episode=`. See [lampa-adapter.md](lampa-adapter.md).
 
