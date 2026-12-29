@@ -1,5 +1,8 @@
 # huhu-provider
 
+Two sources on one resolving and proxy machinery: **HUHU.TO** (below) and **Flemmix**
+(flemmix.mobi, French VF / VOSTFR, see `src/flemmix.ts` and the Flemmix section).
+
 HUHU.TO (huhu.to): films and series by IMDb id, mostly German dubs plus some English and
 French, from file hosts (VOE, Vidsonic, Doodstream, Veev).
 
@@ -28,3 +31,18 @@ three: `./vod` (films and series), `./live`, `./subtitle`. The provider uses `./
 ## Known gaps
 dood.to (playmogo) and Supervideo answer 403 to datacenter addresses; Vidoza, Filemoon and
 Streamtape HUHU.TO itself can't resolve. Some Doodstream files are HEVC.
+
+## Flemmix (`src/flemmix.ts`, `src/hosts.ts`)
+- Search `POST /index.php?controller=ajax&mod=search` (`query`), only with cookie `h_check`
+  (the home page sets it from JS) and browser headers, else LiteSpeed answers 403. Matched by
+  French or original title (TMDB fr-FR) and year; series have one page per season
+  (`…-saison-N.html`).
+- Players: `data-v="fx1_…"` tokens. Films: main block VF, `.vostfr-links` VOSTFR. Series:
+  `.epNvf`, `.epNvs`. `POST /ajax_player.php` turns a token into an embed URL, but only with the
+  key and signature (`k`, `s`, `t`) the page's obfuscated head script adds; without them it
+  answers dead decoys. The script runs in an empty `vm` context.
+- VOE mirrors are rewritten to voe.sx for HUHU.TO's resolver; Vidmoly, Streamc (lumacdn),
+  Uqload, Filelions, StreamWish are read from the embed page (packed or not) and listed only if
+  the playlist answers `#EXTM3U`. Doodstream (playmogo, refuses datacenter IPs) and Vidara are
+  skipped.
+- Env: `TMDB_API_KEY`, `FLEMMIX_URL` (https://flemmix.mobi). Source id `flemmix`.

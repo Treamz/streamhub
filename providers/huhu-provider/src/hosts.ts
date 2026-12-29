@@ -57,5 +57,14 @@ export async function extract(embed: string, referer: string, timeoutMs: number)
   const url = unpack(html).map((t) => firstStream(t, page)).find(Boolean) ?? firstStream(html, page);
   if (!url || /test-videos\.co\.uk|big_buck_bunny/i.test(url)) return null;
   const origin = new URL(page).origin;
-  return { url, format: /\.m3u8/i.test(url) ? 'hls' : undefined, headers: { referer: origin + '/', origin } };
+  const headers = { referer: origin + '/', origin };
+  const hls = /\.m3u8/i.test(url);
+  // The page can name a playlist its CDN no longer serves (Filelions' answers 502 or hangs):
+  // only one that answers #EXTM3U in time is listed.
+  if (hls) {
+    const check = await fetch(url, { headers: { 'User-Agent': UA, Referer: headers.referer, Origin: origin }, signal: AbortSignal.timeout(3500) }).catch(() => null);
+    const head = check?.ok ? (await check.text().catch(() => '')).slice(0, 7) : '';
+    if (head !== '#EXTM3U') return null;
+  }
+  return { url, format: hls ? 'hls' : undefined, headers };
 }
