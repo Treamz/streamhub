@@ -24,7 +24,8 @@ ssh -o BatchMode=yes "$STREAMHUB_VPS" "mkdir -p $DIR && test -f $DIR/.env"
 PROV=$(git rev-parse HEAD:providers)
 [ "$(git -C providers rev-parse HEAD 2>/dev/null)" = "$PROV" ] || {
   echo "providers/ is not checked out at $PROV (the commit HEAD points it at): git submodule update, or commit the new pointer"; exit 1; }
-[ -z "$(git -C providers status --porcelain)" ] || { echo "providers/ has uncommitted changes"; exit 1; }
+# Untracked files (a provider being written) are not shipped anyway: only changed tracked ones stop it.
+[ -z "$(git -C providers status --porcelain --untracked-files=no)" ] || { echo "providers/ has uncommitted changes"; exit 1; }
 git -C providers fetch -q origin 2>/dev/null || true
 git -C providers branch -r --contains "$PROV" | grep -q . || { echo "providers commit $PROV is not pushed"; exit 1; }
 
