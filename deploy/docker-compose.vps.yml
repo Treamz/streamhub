@@ -187,10 +187,10 @@ services:
       - CLOUDSTREAM_SECRET=${CLOUDSTREAM_SECRET:-}
       - CLOUDSTREAM_ADMIN_KEY=${CLOUDSTREAM_ADMIN_KEY:-}
       - TMDB_API_KEY=${TMDB_API_KEY:-}
-      - JAVA_OPTS=-Xmx640m
+      - JAVA_OPTS=-Xmx900m
     volumes:
       - streamhub-cloudstream:/data
-    mem_limit: 1g
+    mem_limit: 1536m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [internal, addon_torrentio-network]
