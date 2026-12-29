@@ -4,8 +4,7 @@
   "private": true,
   "workspaces": [
     "core",
-    "providers/sample-provider",
-    "providers/rezka-provider",
+    "examples/sample-provider",
     "adapters/stremio-adapter",
     "adapters/lampa-adapter"
   ],

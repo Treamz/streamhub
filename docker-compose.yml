@@ -19,7 +19,7 @@ services:
       - anime-provider
 
   sample-provider:
-    build: ./providers/sample-provider
+    build: ./examples/sample-provider
     environment:
       - PORT=4000
     ports:

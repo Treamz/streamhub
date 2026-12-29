@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
 
   sample-provider:
-    build: ./providers/sample-provider
+    build: ./examples/sample-provider
     environment:
       - PORT=4000
       - NODE_ENV=production

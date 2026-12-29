@@ -50,7 +50,9 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
 - Providers come from env `PROVIDERS` (their `/query` URLs, comma-separated).
 - Each provider gets an 8 s timeout. A provider that fails is reported in `providerErrors`, and the rest of the answer is still returned.
 
-### Providers (`providers/`)
+### Providers (`providers/`, private submodule)
+
+The source modules live in the private repository Treamz/streamhub-providers, mounted here as the `providers/` submodule (`git submodule update --init`; see DEVELOPMENT.md). Only `examples/sample-provider` is public.
 
 | Provider | Port | Sources | Notes |
 |---|---|---|---|
@@ -62,8 +64,7 @@ Fastify gateway: `POST /query`, `GET /catalogs`, `POST /catalog`, `POST /meta`, 
 | `anikoto-provider` | 5200 | Anikoto | Anime in English, Japanese audio with subtitles and English dub, from Anikoto's megaplay player by AniList id. IMDb and `kitsu:` ids are mapped with Fribb's anime-lists. Playlists, video and subtitles go through `/anikoto/hls` (the CDN wants megaplay's Referer). See [its README](providers/anikoto-provider/README.md) |
 | `cinejoy-provider` | 5300 | Cinejoy | English, up to 4K, four servers: Light (4K, HEVC), Nebula, Solara and Polaris (many subtitles). Cinejoy's API answers through an encrypted envelope sealed by its own WASM, run in Node. Light and Nebula go through `/cinejoy/hls` (Light needs Cinejoy's Origin; both are cut by SNI on some home networks), Solara and Polaris are direct. See [its README](providers/cinejoy-provider/README.md) |
 | `anime-provider` | 5400 | AniList | Anime catalogs that belong to no source: new episodes, trending, this season, top rated, movies. Titles carry IMDb ids (Fribb's anime-lists), so Cinemeta shows the card and every source answers. No streams. See [its README](providers/anime-provider/README.md) |
-| `sample-provider` | 4000 | mock | Development only |
-| `eneyida-` / `uaflix-` / `uaserial-provider` | — | — | Older scrapers. Kept in the repo but not wired: lampa-ua covers these sites |
+| `sample-provider` | 4000 | mock | Development only, in `examples/sample-provider` |
 
 **lampa-ua-provider.**
 - `vendor/` holds lampa-ua's `online.js` and `stremio/{server,egress,animeon-catalog}.js` unchanged. Fix the engine in lampa-ua, then run `npm run sync && npm run build`.

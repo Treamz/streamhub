@@ -4,6 +4,15 @@
 - Node.js 20+
 - Docker + Docker Compose v2
 
+## Getting the code
+- `providers/` is a private submodule (Treamz/streamhub-providers). Clone with
+  `git clone --recurse-submodules https://github.com/Treamz/streamhub.git`, or run
+  `git submodule update --init` in an existing clone (needs access to the private repo).
+- `examples/sample-provider/` (mock data) stays in this repository.
+- A provider change: commit and push it inside `providers/`, then commit the new pointer here
+  (`git add providers`) before `deploy/deploy.sh`, which refuses unpushed or uncommitted
+  provider code.
+
 ## Local quick run (dev stack)
 - Start core + providers + adapters with live reload:
   ```bash
@@ -30,7 +39,6 @@
   - rezka 4100
   - kodik 4400
   - miruro 4700
-  - filmix 4800
   - lampa-ua 4900
 
 ## Local node (without Docker)

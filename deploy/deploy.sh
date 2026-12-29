@@ -9,6 +9,11 @@
 # while it is down), and git archive gives every file a new mtime, so a plain
 # `up --build` would rebuild and restart them all. A change to deploy/ or to anything outside
 # core/, providers/ and adapters/ redeploys everything. ALL=1 forces that too.
+#
+# providers/ is the private submodule Treamz/streamhub-providers: what ships is the commit the
+# main repository's HEAD points it at, archived from the local checkout (the VPS needs no
+# access to the private repository). The submodule must be checked out at that commit, and
+# that commit pushed, so nobody deploys provider code that exists only here.
 set -euo pipefail
 : "${STREAMHUB_VPS:?set STREAMHUB_VPS=user@host}"
 cd "$(dirname "$0")/.."
@@ -16,12 +21,30 @@ DIR=/opt/streamhub
 COMPOSE="docker compose -f deploy/docker-compose.vps.yml --env-file .env"
 ssh -o BatchMode=yes "$STREAMHUB_VPS" "mkdir -p $DIR && test -f $DIR/.env"
 
+PROV=$(git rev-parse HEAD:providers)
+[ "$(git -C providers rev-parse HEAD 2>/dev/null)" = "$PROV" ] || {
+  echo "providers/ is not checked out at $PROV (the commit HEAD points it at): git submodule update, or commit the new pointer"; exit 1; }
+[ -z "$(git -C providers status --porcelain)" ] || { echo "providers/ has uncommitted changes"; exit 1; }
+git -C providers fetch -q origin 2>/dev/null || true
+git -C providers branch -r --contains "$PROV" | grep -q . || { echo "providers commit $PROV is not pushed"; exit 1; }
+
 prev=$(ssh -o BatchMode=yes "$STREAMHUB_VPS" "cat $DIR/REVISION 2>/dev/null || true")
 services=""
 if [ "${ALL:-0}" != 1 ] && [ -n "$prev" ] && git cat-file -e "$prev^{commit}" 2>/dev/null; then
   all=0
   for f in $(git diff --name-only "$prev" HEAD); do
     case "$f" in
+      providers)
+        # The submodule moved: the providers whose directory changed between the two commits.
+        # A deploy from before the split has a plain directory there: everything, once.
+        old=$(git rev-parse "$prev:providers" 2>/dev/null || true)
+        if [ -n "$old" ] && [ "$(git cat-file -t "$old" 2>/dev/null)" = commit ] && git -C providers cat-file -e "$old^{commit}" 2>/dev/null; then
+          for g in $(git -C providers diff --name-only "$old" "$PROV"); do
+            case "$g" in */*) services="$services $(echo "$g" | cut -d/ -f1)";; esac
+          done
+        else
+          all=1
+        fi;;
       core/*) services="$services core";;
       providers/*/*|adapters/*/*) services="$services $(echo "$f" | cut -d/ -f2)";;
       deploy/deploy.sh|deploy/worker/*|*.md|package.json|package-lock.json|docker-compose.yml|docker-compose.dev.yml|docker-compose.prod.yml) ;;
@@ -35,6 +58,7 @@ fi
 
 git archive --format=tar HEAD | ssh -o BatchMode=yes "$STREAMHUB_VPS" \
   "cd $DIR && find . -mindepth 1 -maxdepth 1 ! -name .env -exec rm -rf {} + && tar xf - && echo $(git rev-parse --short HEAD) > REVISION"
+git -C providers archive --format=tar --prefix=providers/ "$PROV" | ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && tar xf -"
 
 if [ "$services" = none ]; then
   echo "No service changed since $prev: nothing restarted"

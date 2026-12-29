@@ -38,8 +38,9 @@ SECRETVAR=""
 case "$NAME" in sweetfox|anikoto|cinejoy|huhu) SECRETVAR="$(echo "$NAME" | tr a-z A-Z)_SECRET" ;; esac
 
 ssh -o BatchMode=yes "$HOST" "command -v docker >/dev/null || { echo 'docker is not installed on $HOST'; exit 1; }; mkdir -p $DIR/app"
-git archive --format=tar HEAD "$SRC" | ssh -o BatchMode=yes "$HOST" \
-  "cd $DIR && rm -rf app && mkdir app && tar xf - --strip-components=2 -C app"
+# providers/ is a submodule: the module comes from the commit the main repository points it at.
+git -C providers archive --format=tar "$(git rev-parse HEAD:providers)" "${NAME}-provider" | ssh -o BatchMode=yes "$HOST" \
+  "cd $DIR && rm -rf app && mkdir app && tar xf - --strip-components=1 -C app"
 
 # compose + Caddyfile, rewritten on every run; .env only gets keys it lacks.
 ssh -o BatchMode=yes "$HOST" "cd $DIR && cat > docker-compose.yml" <<EOF
