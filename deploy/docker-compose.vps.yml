@@ -160,6 +160,8 @@ services:
       - HUHU_PUBLIC_URL=https://${STREMIO_HOST}/huhu
       # Signs /play and /hls links; kept in .env so links handed out survive a redeploy.
       - HUHU_SECRET=${HUHU_SECRET:-}
+      # Flemmix (the second source here) is searched by its French title, from TMDB.
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
     logging: *logging

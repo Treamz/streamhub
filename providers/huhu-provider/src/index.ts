@@ -2,6 +2,8 @@ import Fastify from 'fastify';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { HUHU_URL, resolve, sources, type HuhuSource, type Resolved } from './huhu.js';
+import { extract } from './hosts.js';
+import { FLEMMIX_URL, links as flemmixLinks } from './flemmix.js';
 
 /**
  * HUHU.TO (huhu.to): films and series, mostly German dubs, some English and French, from
@@ -13,6 +15,10 @@ import { HUHU_URL, resolve, sources, type HuhuSource, type Resolved } from './hu
  * again when played (cached for RESOLVE_TTL_MS), so a link in a Stremio list doesn't go stale
  * when the host's signed URL expires. VOE's URLs are bound to the address that resolved them
  * and Vidsonic's CDN wants its Referer, so playlists, segments and files go through /hls.
+ *
+ * A second source rides on the same machinery: Flemmix (flemmix.mobi, French VF / VOSTFR,
+ * flemmix.ts). Its VOE links go through HUHU.TO's resolver; Vidmoly, Streamc, Uqload,
+ * Filelions and StreamWish pages are read here (hosts.ts).
  */
 
 const PORT = Number(process.env.PORT ?? 5500);
@@ -27,6 +33,7 @@ interface QueryRequest {
   type?: 'movie' | 'series' | 'any';
   season?: number;
   episode?: number;
+  sources?: string[];
 }
 
 interface Stream {
@@ -80,12 +87,19 @@ function qualityOf(q?: string): string | undefined {
 
 /* ---------- resolving, cached ---------- */
 
+// The hosts HUHU.TO's resolver reads (its urlPatterns); the rest are read by hosts.ts.
+const HUHU_HOSTS = /(^|\.)(voe\.sx|dood[a-z]*\.[a-z]+|d000d\.com|ds2video\.com|vide0\.net|doply\.net|vidply\.com|myvidplay\.com|playmogo\.com|myplyvid\.com|filemoon\.(to|sx)|mixdrop[a-z0-9]*\.[a-z]+|m1xdrop\.net|miixdrop\.net|supervideo\.(cc|tv)|veev\.to|poophq\.com|vidsonic\.net|vidoza\.net|streamtape\.com)$/i;
+
+function resolveEmbed(page: string, timeoutMs: number): Promise<Resolved | null> {
+  return HUHU_HOSTS.test(new URL(page).hostname) ? resolve(page, timeoutMs) : extract(page, `${FLEMMIX_URL}/`, timeoutMs);
+}
+
 const resolved = new Map<string, { at: number; value: Promise<Resolved | null> }>();
 
 function resolveCached(page: string, timeoutMs: number, fresh = false): Promise<Resolved | null> {
   const hit = resolved.get(page);
   if (hit && !fresh && Date.now() - hit.at < RESOLVE_TTL_MS) return hit.value;
-  const value = resolve(page, timeoutMs).catch(() => null);
+  const value = resolveEmbed(page, timeoutMs).catch(() => null);
   resolved.set(page, { at: Date.now(), value });
   value.then((v) => {
     // A failure is forgotten sooner, so a host that was down a minute is tried again.
@@ -174,65 +188,103 @@ fastify.addHook('onRequest', async (request, reply) => {
   if (got.length !== want.length || !timingSafeEqual(got, want)) return reply.code(401).send({ error: 'unauthorized' });
 });
 
-fastify.get('/health', async () => ({ status: 'ok', huhu: HUHU_URL, publicUrl: PUBLIC_URL }));
+fastify.get('/health', async () => ({ status: 'ok', huhu: HUHU_URL, flemmix: FLEMMIX_URL, publicUrl: PUBLIC_URL }));
 
 fastify.get('/catalogs', async () => ({
   catalogs: [],
   provider: { id: 'huhu', name: 'HUHU.TO' },
-  sources: [{ id: 'huhu', name: 'HUHU.TO', description: 'Films and series, mostly German dubs (VOE, Vidsonic, Doodstream, Veev)' }],
+  sources: [
+    { id: 'huhu', name: 'HUHU.TO', description: 'Films and series, mostly German dubs (VOE, Vidsonic, Doodstream, Veev)' },
+    { id: 'flemmix', name: 'Flemmix', description: 'Films and series in French: VF and VOSTFR' },
+  ],
 }));
+
+interface Candidate {
+  page: string;
+  host: string;
+  lang: string;
+  langKey: string;
+  qualityRaw?: string;
+  source: 'HUHU.TO' | 'Flemmix';
+}
+
+async function huhuCandidates(imdb: string, season?: number, episode?: number): Promise<Candidate[]> {
+  const list = await sources(imdb, season, episode);
+  return list.map((s) => ({
+    page: s.url,
+    host: hostName(s.url),
+    lang: langOf(s),
+    langKey: (s.languages ?? [])[0] ?? '',
+    qualityRaw: s.quality,
+    source: 'HUHU.TO' as const,
+  }));
+}
+
+async function flemmixCandidates(imdb: string, season?: number, episode?: number): Promise<Candidate[]> {
+  const list = await flemmixLinks(imdb, season, episode);
+  return list.map((l) => ({
+    page: l.embed,
+    host: l.host,
+    lang: l.lang === 'VF' ? '🇫🇷 VF' : '🇫🇷 VOSTFR',
+    langKey: l.lang.toLowerCase(),
+    source: 'Flemmix' as const,
+  }));
+}
 
 fastify.post<{ Body: QueryRequest }>('/query', async (request) => {
   const started = Date.now();
-  const { imdb, type, season, episode } = request.body ?? {};
+  const { imdb, type, season, episode, sources: wanted } = request.body ?? {};
   if (!imdb || !/^tt\d+$/.test(imdb)) return { items: [], streams: [] };
   const series = type === 'series' || (type !== 'movie' && season != null && episode != null);
+  const s = series ? season ?? 1 : undefined;
+  const e = series ? episode ?? 1 : undefined;
+  const on = (id: string) => !Array.isArray(wanted) || wanted.includes(id);
 
-  let list: HuhuSource[];
-  try {
-    list = await sources(imdb, series ? season ?? 1 : undefined, series ? episode ?? 1 : undefined);
-  } catch (err) {
-    request.log.warn({ err: String((err as Error).message), imdb }, 'huhu sources failed');
-    return { items: [], streams: [], error: 'huhu unavailable' };
-  }
-  const seenPage = new Set<string>();
-  list = list.filter((s) => !seenPage.has(s.url) && seenPage.add(s.url));
-
-  // Every link at once; whatever has resolved when the budget runs out is listed.
-  const budget = Math.max(1500, QUERY_BUDGET_MS - (Date.now() - started));
+  // Each source lists its links and resolves them as soon as they come, all within the budget.
   const done = new Map<string, Resolved | null>();
-  await Promise.race([
-    Promise.allSettled(list.map((s) => resolveCached(s.url, budget).then((r) => void done.set(s.url, r)))),
-    new Promise((r) => setTimeout(r, budget)),
-  ]);
+  const found: Candidate[][] = [];
+  const work = (name: string, list: () => Promise<Candidate[]>) =>
+    list().then(
+      (cands) => {
+        const seen = new Set<string>();
+        cands = cands.filter((c) => !seen.has(c.page) && !!seen.add(c.page));
+        found.push(cands);
+        const left = Math.max(1500, QUERY_BUDGET_MS - (Date.now() - started));
+        return Promise.allSettled(cands.map((c) => resolveCached(c.page, left).then((r) => void done.set(c.page, r))));
+      },
+      (err) => request.log.warn({ err: String((err as Error).message), imdb, source: name }, 'source failed'),
+    );
+  const jobs: Promise<unknown>[] = [];
+  if (on('huhu')) jobs.push(work('huhu', () => huhuCandidates(imdb, s, e)));
+  if (on('flemmix')) jobs.push(work('flemmix', () => flemmixCandidates(imdb, s, e)));
+  await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, QUERY_BUDGET_MS))]);
 
   const streams: Stream[] = [];
   const seenStream = new Set<string>();
-  for (const s of list) {
-    const r = done.get(s.url);
+  for (const c of found.flat()) {
+    const r = done.get(c.page);
     if (!r || seenStream.has(r.url)) continue;
     seenStream.add(r.url);
-    const host = hostName(s.url);
-    const lang = langOf(s);
-    const quality = qualityOf(s.quality);
+    const quality = qualityOf(c.qualityRaw);
     const subs = (r.subtitles ?? [])
       .filter((x) => x && typeof x.url === 'string')
       .map((x) => ({ url: x.url, lang: String(x.lang ?? x.language ?? 'und'), label: x.label ?? x.name }));
+    const tag = c.source === 'HUHU.TO' ? 'huhu' : 'flemmix';
     streams.push({
-      id: `huhu-${host.toLowerCase()}-${streams.length}`,
-      title: [host, lang, quality ?? (s.quality && !/^\d+p$/i.test(s.quality) ? s.quality : '')].filter(Boolean).join(' · '),
-      url: playLink(s.url, isHls(r)),
+      id: `${tag}-${c.host.toLowerCase()}-${streams.length}`,
+      title: [c.host, c.lang, quality ?? (c.qualityRaw && !/^\d+p$/i.test(c.qualityRaw) ? c.qualityRaw : '')].filter(Boolean).join(' · '),
+      url: playLink(c.page, isHls(r)),
       quality,
-      source: 'HUHU.TO',
+      source: c.source,
       ...(subs.length ? { subtitles: subs } : {}),
-      ...(series ? { behaviorHints: { bingeGroup: `huhu-${host.toLowerCase()}-${(s.languages ?? [])[0] ?? ''}` } } : {}),
+      ...(series ? { behaviorHints: { bingeGroup: `${tag}-${c.host.toLowerCase()}-${c.langKey}` } } : {}),
     });
   }
-  // German first is HUHU.TO's order; within that, the higher quality first.
+  // HUHU.TO: German first; Flemmix: VF first; within that, the higher quality first.
   const rank = (q?: string) => -(Number(/(\d+)/.exec(q ?? '')?.[1]) || 0);
-  const langRank = (t: string) => (t.includes('Deutsch') ? 0 : t.includes('English') ? 1 : 2);
-  streams.sort((a, b) => langRank(a.title) - langRank(b.title) || rank(a.quality) - rank(b.quality));
-  request.log.info({ imdb, season, episode, links: list.length, streams: streams.length, ms: Date.now() - started }, 'huhu query');
+  const langRank = (t: string) => (/Deutsch|VF(?!\w)/.test(t) && !/VOSTFR/.test(t) ? 0 : /English/.test(t) ? 1 : 2);
+  streams.sort((a, b) => (a.source === b.source ? 0 : a.source === 'HUHU.TO' ? -1 : 1) || langRank(a.title) - langRank(b.title) || rank(a.quality) - rank(b.quality));
+  request.log.info({ imdb, season, episode, links: found.flat().length, streams: streams.length, ms: Date.now() - started }, 'query');
   return { items: [], streams };
 });
 

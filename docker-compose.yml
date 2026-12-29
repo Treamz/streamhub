@@ -99,6 +99,7 @@ services:
     environment:
       - PORT=5500
       - HUHU_PUBLIC_URL=${HUHU_PUBLIC_URL:-http://localhost:5500}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
     ports:
       - "5500:5500"
 
