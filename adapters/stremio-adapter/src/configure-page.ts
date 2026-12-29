@@ -14,7 +14,7 @@ export interface PageProvider {
   name: string;
   /** One of the user's own modules (its id is its namespace, `u1a2b3c`). */
   module?: boolean;
-  sources: Array<{ id: string; name: string; description?: string; anime?: boolean }>;
+  sources: Array<{ id: string; name: string; description?: string; anime?: boolean; languages?: string[]; kinds?: string[]; defaultOff?: boolean }>;
 }
 
 export interface PageCatalog {

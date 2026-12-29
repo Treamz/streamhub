@@ -27,6 +27,8 @@ interface Stream {
   url: string;
   quality?: string;
   source?: string;
+  /** The declared source this stream came from (set by Core, see tagSources). */
+  sourceId?: string;
   subtitles?: { url: string; lang?: string; label?: string }[];
   behaviorHints?: {
     notWebReady?: boolean;
@@ -137,6 +139,7 @@ fastify.post<{ Body: QueryRequest }>('/query', {
                 url: { type: 'string' },
                 quality: { type: 'string' },
                 source: { type: 'string' },
+                sourceId: { type: 'string' },
                 subtitles: {
                   type: 'array',
                   items: {
@@ -190,20 +193,31 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     ? await providersFor('stream', payload.id, modules)
     : [...BUILTIN, ...userTargets];
   // A source list keeps the providers that declared one of those sources and gives each its own
-  // part (a module's sources are namespaced on the way out and unwrapped here).
+  // part (a module's sources are namespaced on the way out and unwrapped here). Without a list,
+  // the default set: sources marked `defaultOff` are left out, and a provider whose sources are
+  // all off by default is not asked.
   const sourcesFor = new Map<string, string[]>();
-  if (payload.sources) {
+  {
     const caps = await registryFor(modules);
     targets = targets.filter((t) => {
       const p = caps.find((c) => c.endpoint === t.endpoint);
+      const declared = p?.sources ?? [];
+      if (!payload.sources) {
+        if (!declared.length) return true;
+        const on = declared.filter((x) => !x.defaultOff);
+        if (on.length && on.length < declared.length) sourcesFor.set(t.endpoint, on.map((x) => splitNs(x.id)[1]));
+        return on.length > 0;
+      }
       // A module that declares no sources has nothing to switch off: it is always asked.
-      if (t.ns && !p?.sources.length) return true;
-      const own = (p?.sources ?? []).map((x) => x.id).filter((id) => payload.sources!.includes(nsId(t.ns, id)));
+      if (t.ns && !declared.length) return true;
+      const own = declared.filter((x) => payload.sources!.includes(x.id)).map((x) => splitNs(x.id)[1]);
       if (own.length) sourcesFor.set(t.endpoint, own);
       return own.length > 0;
     });
   }
 
+  // Sources declared by each target, to tag its streams with the source they came from (cached).
+  const capsJob = registryFor(modules).catch(() => [] as ProviderCapabilities[]);
   const providerResults = await Promise.all(
     targets.map(async (target) => {
       const endpoint = target.endpoint;
@@ -225,10 +239,12 @@ fastify.post<{ Body: QueryRequest }>('/query', {
   const streams: Stream[] = [];
   const errors: Record<string, string> = {};
 
+  const caps = await capsJob;
   for (const result of providerResults) {
     if ('data' in result && result.data) {
       items.push(...(result.data.items ?? []));
-      streams.push(...(result.data.streams ?? []));
+      const declared = caps.find((c) => c.endpoint === result.endpoint);
+      streams.push(...tagSources(result.data.streams ?? [], declared));
     }
     if ('error' in result && result.error) {
       errors[result.endpoint] = result.error;
@@ -241,6 +257,33 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     providerErrors: Object.keys(errors).length ? errors : undefined,
   } satisfies ProviderResponse & { providerErrors?: Record<string, string> };
 });
+
+/**
+ * `sourceId` on each stream: the provider's only source; with several, the one whose name or id
+ * is the stream's `source` (or its first " · " part), case-insensitive, or a `sourceId` the
+ * provider set itself among its declared ones; otherwise unset. Module ids come namespaced.
+ */
+function tagSources(list: Stream[], caps?: ProviderCapabilities): Stream[] {
+  const declared = caps?.sources ?? [];
+  if (!declared.length) return list.map(({ sourceId: _drop, ...s }) => s);
+  const raw = (id: string) => splitNs(id)[1];
+  const byKey = new Map<string, string>();
+  for (const d of declared) {
+    byKey.set(raw(d.id).toLowerCase(), d.id);
+    byKey.set(String(d.name).trim().toLowerCase(), d.id);
+  }
+  return list.map((stream) => {
+    let id: string | undefined;
+    if (declared.length === 1) id = declared[0].id;
+    else {
+      const own = typeof stream.sourceId === 'string' ? declared.find((d) => raw(d.id) === stream.sourceId) : undefined;
+      const name = String(stream.source ?? '').trim().toLowerCase();
+      id = own?.id ?? byKey.get(name) ?? byKey.get(name.split(' · ')[0].trim());
+    }
+    const { sourceId: _given, ...rest } = stream;
+    return id ? { ...rest, sourceId: id } : rest;
+  });
+}
 
 /* ---------- Absolute episode numbers ---------- */
 
@@ -302,6 +345,30 @@ interface SourceDef {
   name: string;
   description?: string;
   anime?: boolean;
+  /** ISO 639-1 codes of the audio/subtitle languages it serves ("uk", "en", …). */
+  languages?: string[];
+  kinds?: Array<'movie' | 'series' | 'anime'>;
+  /** Not asked unless the user turns it on (a request without `sources` leaves it out). */
+  defaultOff?: boolean;
+}
+
+const KINDS = ['movie', 'series', 'anime'] as const;
+
+/** A declared source as Core passes it on: known fields only, languages and kinds checked. */
+function cleanSource(x: SourceDef, ns: string | undefined): SourceDef {
+  const languages = Array.isArray(x.languages)
+    ? [...new Set(x.languages.map((l) => String(l).trim().toLowerCase()).filter((l) => /^[a-z]{2}$/.test(l)))].slice(0, 10)
+    : [];
+  const kinds = Array.isArray(x.kinds) ? KINDS.filter((k) => x.kinds!.includes(k)) : [];
+  return {
+    id: nsId(ns, String(x.id)),
+    name: String(x.name ?? x.id),
+    ...(x.description ? { description: String(x.description) } : {}),
+    ...(x.anime ? { anime: true } : {}),
+    ...(languages.length ? { languages } : {}),
+    ...(kinds.length ? { kinds } : {}),
+    ...(x.defaultOff ? { defaultOff: true } : {}),
+  };
 }
 
 interface ProviderCapabilities extends Target {
@@ -338,7 +405,8 @@ async function capsOf(target: Target): Promise<ProviderCapabilities> {
     provider: ns
       ? { id: ns, name: String(caps.provider?.name ?? new URL(target.base).host).slice(0, 60) }
       : caps.provider ?? { id: fallbackId, name: fallbackId },
-    sources: (caps.sources ?? []).slice(0, 50).map((x) => ({ ...x, id: nsId(ns, x.id) })),
+    // A user module may declare up to 50 sources; built-in providers (CloudStream's plugins) any number.
+    sources: (ns ? (caps.sources ?? []).slice(0, 50) : caps.sources ?? []).filter((x) => x && x.id).map((x) => cleanSource(x, ns)),
     catalogs: (caps.catalogs ?? []).slice(0, 50).filter((c) => c.type === 'movie' || c.type === 'series').map((c) => ({ ...c, id: nsId(ns, c.id) })),
     meta: caps.meta?.idPrefixes ?? [],
     stream: caps.stream?.idPrefixes ?? [],

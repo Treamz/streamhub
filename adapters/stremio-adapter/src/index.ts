@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import fetch from 'node-fetch';
-import { isConfigSegment, parseConfig, qualityGroup, qualityRank, resolveConfig, type AddonConfig } from './config.js';
+import { isConfigSegment, parseConfig, qualityGroup, qualityRank, resolveConfig, sourceRank, type AddonConfig } from './config.js';
 import { saveConfig, type ModuleRef } from './store.js';
 import { pageData, readWebAsset, renderConfigurePage, type PageState } from './configure-page.js';
 
@@ -27,6 +27,8 @@ interface CanonicalStream {
   url: string;
   quality?: string;
   source?: string;
+  /** The declared source it came from (Core sets it). */
+  sourceId?: string;
   subtitles?: { url: string; lang?: string; label?: string }[];
   behaviorHints?: { notWebReady?: boolean; proxyHeaders?: { request?: Record<string, string> } };
 }
@@ -49,7 +51,7 @@ const manifest = {
 
 interface CoreCatalogs {
   catalogs?: Array<{ id: string; type: string; name: string; extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }> }>;
-  providers?: Array<{ id: string; name: string; module?: boolean; sources: Array<{ id: string; name: string; description?: string; anime?: boolean }> }>;
+  providers?: Array<{ id: string; name: string; module?: boolean; sources: Array<{ id: string; name: string; description?: string; anime?: boolean; languages?: string[]; kinds?: string[]; defaultOff?: boolean }> }>;
   metaIdPrefixes?: string[];
   streamIdPrefixes?: string[];
   /** POST /catalogs: each of the user's modules, its namespace and its error. */
@@ -93,8 +95,9 @@ async function buildManifest(config: AddonConfig) {
     ...manifest.catalogs,
   ].filter((c) => !config.catalogs || config.catalogs.includes(c.id));
   const allSources = (core.providers ?? []).flatMap((p) => p.sources);
-  const picked = config.sources ? allSources.filter((x) => config.sources!.includes(x.id)) : allSources;
-  const customised = Boolean(config.sources || config.catalogs || config.qualityFilter.length || config.sort !== 'source');
+  // No `sources=`: Core asks the default set (every source not marked defaultOff).
+  const picked = config.sources ? allSources.filter((x) => config.sources!.includes(x.id)) : allSources.filter((x) => !x.defaultOff);
+  const customised = Boolean(config.sources || config.order || config.catalogs || config.qualityFilter.length || config.sort !== 'source');
   return {
     ...manifest,
     description: picked.length
@@ -365,12 +368,16 @@ function describe(stream: CanonicalStream): string | undefined {
   return `${title}\n${quality}`;
 }
 
-/** The user's quality filter and order; the order otherwise stays as Core returned it. */
+/**
+ * The user's quality filter and order: by quality, or by the source priority (`order=`, through
+ * each stream's sourceId); within that the order stays as Core returned it.
+ */
 function arrange(streams: CanonicalStream[], config: AddonConfig): CanonicalStream[] {
   const rows = streams
-    .map((stream, index) => ({ stream, index, group: qualityGroup(stream.quality, stream.title) }))
+    .map((stream, index) => ({ stream, index, group: qualityGroup(stream.quality, stream.title), rank: sourceRank(config.order, stream.sourceId) }))
     .filter((row) => !config.qualityFilter.includes(row.group));
   if (config.sort === 'quality') rows.sort((a, b) => qualityRank(a.group) - qualityRank(b.group) || a.index - b.index);
+  else if (config.order?.length) rows.sort((a, b) => a.rank - b.rank || a.index - b.index);
   return rows.map((row) => row.stream);
 }
 

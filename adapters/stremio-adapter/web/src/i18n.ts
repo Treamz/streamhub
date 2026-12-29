@@ -9,7 +9,10 @@ type Keys =
   | 'qualityH' | 'qualityHint' | 'q480' | 'qUnknown'
   | 'sortH' | 'sortHint' | 'sortSource' | 'sortQuality'
   | 'linkH' | 'linkHint' | 'install' | 'copy' | 'copied' | 'copyPrompt' | 'web' | 'language' | 'actions'
-  | 'modulesH' | 'modulesHint' | 'moduleUrl' | 'moduleKey' | 'add' | 'checking' | 'remove' | 'moduleDown' | 'moduleAlways' | 'saving' | 'saveFailed' | 'moduleDup' | 'moduleMax';
+  | 'modulesH' | 'modulesHint' | 'moduleUrl' | 'moduleKey' | 'add' | 'checking' | 'remove' | 'moduleDown' | 'moduleAlways' | 'saving' | 'saveFailed' | 'moduleDup' | 'moduleMax'
+  | 'searchPh' | 'clear' | 'filterLang' | 'filterKind' | 'kindMovie' | 'kindSeries' | 'kindAnime' | 'onlyOn' | 'resetFilters'
+  | 'countOn' | 'shownOn' | 'shownOff' | 'noMatch' | 'expand' | 'collapse' | 'groupSwitch'
+  | 'priorityH' | 'priorityHint' | 'priorityQuality' | 'priorityEmpty' | 'resetOrder' | 'moveUp' | 'moveDown' | 'dragHint' | 'showAll' | 'showLess' | 'offByDefault';
 
 export const TEXT: Record<Lang, Record<Keys, string>> = {
   en: {
@@ -25,6 +28,12 @@ export const TEXT: Record<Lang, Record<Keys, string>> = {
     moduleUrl: 'https://server or http://IP:port', moduleKey: 'Key, if any', add: 'Add', checking: 'Checking…', remove: 'Remove',
     moduleDown: 'Not answering right now', moduleAlways: 'No sources to switch: always asked', saving: 'Saving the settings…', saveFailed: 'Could not save the settings. Try again.',
     moduleDup: 'This module is already added.', moduleMax: 'Up to 5 modules.',
+    searchPh: 'Search sources', clear: 'Clear', filterLang: 'Language', filterKind: 'Content', kindMovie: 'Movies', kindSeries: 'Series', kindAnime: 'Anime',
+    onlyOn: 'Only on', resetFilters: 'Reset filters', countOn: '{n} of {m} on', shownOn: 'Turn on shown', shownOff: 'Turn off shown',
+    noMatch: 'No sources match the filters.', expand: 'Show', collapse: 'Hide', groupSwitch: 'All sources of the group',
+    priorityH: 'Order of streams', priorityHint: 'Streams of the sources higher up come first. Drag a source or use the arrows.',
+    priorityQuality: 'Best quality first, whatever the source.', priorityEmpty: 'Turn on a source to order it.', resetOrder: 'Default order',
+    moveUp: 'Move up', moveDown: 'Move down', dragHint: 'Drag to reorder', showAll: 'Show all {n}', showLess: 'Show fewer', offByDefault: 'off by default',
   },
   uk: {
     title: 'налаштування', tagline: 'Фільми, серіали й аніме з багатьох джерел в одному аддоні.', animeTag: 'аніме', all: 'Усі', none: 'Жодного', on: 'увімк.',
@@ -39,6 +48,12 @@ export const TEXT: Record<Lang, Record<Keys, string>> = {
     moduleUrl: 'https://сервер або http://IP:порт', moduleKey: 'Ключ, якщо є', add: 'Додати', checking: 'Перевірка…', remove: 'Прибрати',
     moduleDown: 'Зараз не відповідає', moduleAlways: 'Без перемикачів джерел: опитується завжди', saving: 'Зберігаємо налаштування…', saveFailed: 'Не вдалося зберегти налаштування. Спробуйте ще раз.',
     moduleDup: 'Цей модуль уже додано.', moduleMax: 'Не більше 5 модулів.',
+    searchPh: 'Пошук джерел', clear: 'Очистити', filterLang: 'Мова', filterKind: 'Вміст', kindMovie: 'Фільми', kindSeries: 'Серіали', kindAnime: 'Аніме',
+    onlyOn: 'Лише увімкнені', resetFilters: 'Скинути фільтри', countOn: 'Увімкнено {n} з {m}', shownOn: 'Увімкнути показані', shownOff: 'Вимкнути показані',
+    noMatch: 'Жодне джерело не підходить під фільтри.', expand: 'Показати', collapse: 'Сховати', groupSwitch: 'Усі джерела групи',
+    priorityH: 'Порядок потоків', priorityHint: 'Потоки джерел вище в списку йдуть першими. Перетягніть джерело або скористайтеся стрілками.',
+    priorityQuality: 'Спершу найкраща якість, з будь-якого джерела.', priorityEmpty: 'Увімкніть джерело, щоб задати порядок.', resetOrder: 'Типовий порядок',
+    moveUp: 'Вище', moveDown: 'Нижче', dragHint: 'Перетягніть, щоб змінити порядок', showAll: 'Показати всі {n}', showLess: 'Показати менше', offByDefault: 'типово вимкнено',
   },
   ru: {
     title: 'настройки', tagline: 'Фильмы, сериалы и аниме из многих источников в одном аддоне.', animeTag: 'аниме', all: 'Все', none: 'Ни одного', on: 'вкл.',
@@ -53,6 +68,12 @@ export const TEXT: Record<Lang, Record<Keys, string>> = {
     moduleUrl: 'https://сервер или http://IP:порт', moduleKey: 'Ключ, если есть', add: 'Добавить', checking: 'Проверка…', remove: 'Убрать',
     moduleDown: 'Сейчас не отвечает', moduleAlways: 'Без переключателей источников: опрашивается всегда', saving: 'Сохраняем настройки…', saveFailed: 'Не удалось сохранить настройки. Попробуйте ещё раз.',
     moduleDup: 'Этот модуль уже добавлен.', moduleMax: 'Не больше 5 модулей.',
+    searchPh: 'Поиск источников', clear: 'Очистить', filterLang: 'Язык', filterKind: 'Контент', kindMovie: 'Фильмы', kindSeries: 'Сериалы', kindAnime: 'Аниме',
+    onlyOn: 'Только включённые', resetFilters: 'Сбросить фильтры', countOn: 'Включено {n} из {m}', shownOn: 'Включить показанные', shownOff: 'Выключить показанные',
+    noMatch: 'Ни один источник не подходит под фильтры.', expand: 'Показать', collapse: 'Скрыть', groupSwitch: 'Все источники группы',
+    priorityH: 'Порядок потоков', priorityHint: 'Потоки источников выше в списке идут первыми. Перетащите источник или используйте стрелки.',
+    priorityQuality: 'Сначала лучшее качество, из любого источника.', priorityEmpty: 'Включите источник, чтобы задать порядок.', resetOrder: 'Порядок по умолчанию',
+    moveUp: 'Выше', moveDown: 'Ниже', dragHint: 'Перетащите, чтобы изменить порядок', showAll: 'Показать все {n}', showLess: 'Показать меньше', offByDefault: 'по умолчанию выключено',
   },
 };
 
@@ -80,6 +101,7 @@ export const SOURCE_TEXT: Record<string, Record<Lang, string>> = {
 /** Group names on the page: lampa-ua's sites, and every provider that is one source. */
 export const PROVIDER_TEXT: Record<string, Record<Lang, string>> = {
   'lampa-ua': { en: 'Ukrainian sites', uk: 'Українські сайти', ru: 'Украинские сайты' },
+  cloudstream: { en: 'CloudStream plugins', uk: 'Плагіни CloudStream', ru: 'Плагины CloudStream' },
   other: { en: 'More sources', uk: 'Інші джерела', ru: 'Другие источники' },
 };
 
@@ -98,6 +120,27 @@ export const CATALOG_TEXT: Record<string, Record<Lang, string>> = {
   'animeon-search': { en: 'AnimeON · Series', uk: 'AnimeON · Серіали', ru: 'AnimeON · Сериалы' },
   'animeon-search-movie': { en: 'AnimeON · Movies', uk: 'AnimeON · Фільми', ru: 'AnimeON · Фильмы' },
 };
+
+/** Flags for language chips; a language not listed shows its code. */
+export const LANG_FLAG: Record<string, string> = {
+  uk: '🇺🇦', ru: '🇷🇺', en: '🇬🇧', de: '🇩🇪', fr: '🇫🇷', es: '🇪🇸', it: '🇮🇹', pt: '🇧🇷', pl: '🇵🇱', tr: '🇹🇷',
+  ja: '🇯🇵', ko: '🇰🇷', zh: '🇨🇳', ar: '🇸🇦', hi: '🇮🇳', nl: '🇳🇱', id: '🇮🇩', vi: '🇻🇳', th: '🇹🇭', cs: '🇨🇿',
+};
+
+/** A language's name in the page language ("uk" → "Ukrainian" / "українська"), from the browser. */
+export function langName(code: string, lang: Lang): string {
+  try {
+    const name = new Intl.DisplayNames([lang], { type: 'language' }).of(code);
+    if (name && name.toLowerCase() !== code) return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1);
+  } catch {
+    /* no Intl.DisplayNames */
+  }
+  return code.toUpperCase();
+}
+
+export function fill(text: string, values: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m));
+}
 
 export function pickLang(): Lang {
   const q = new URLSearchParams(location.search).get('lang');

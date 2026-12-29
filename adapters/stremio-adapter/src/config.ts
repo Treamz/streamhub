@@ -2,10 +2,13 @@
  * Per-user addon configuration, carried in the first path segment as Torrentio does:
  *   /{config}/manifest.json   with config = "key=value|key=value", lists comma-separated.
  *
- *   sources=animeon,uakino,rezka   source ids to ask Core for (default: all)
+ *   sources=animeon,uakino,rezka   source ids to ask Core for (default: every source not marked
+ *                                  defaultOff; the page leaves it out when that is the choice)
+ *   order=rezka,animeon,...        source priority for sort=source: streams of the listed sources
+ *                                  first, in this order (by the stream's sourceId); the rest after
  *   catalogs=animeon-new,...       catalogs to show (default: all; "none" = no catalogs)
  *   qualityfilter=480p,unknown     quality groups to hide
- *   sort=quality                   "source" (provider order, default) or "quality"
+ *   sort=quality                   "source" (by order=, then provider order; default) or "quality"
  *   realdebrid=KEY                 Real-Debrid key for magnet links
  *   c=Ab12Cd34Ef56                 a saved configuration (store.ts): its settings and the user's
  *                                  own modules; keys given next to it override its settings
@@ -22,6 +25,8 @@ export type SortMode = (typeof SORTS)[number];
 
 export interface AddonConfig {
   sources?: string[];
+  /** Source ids in priority order (sort=source); unlisted sources follow in the default order. */
+  order?: string[];
   catalogs?: string[];
   qualityFilter: QualityGroup[];
   sort: SortMode;
@@ -34,7 +39,7 @@ export interface AddonConfig {
 
 export const DEFAULT_CONFIG: AddonConfig = { qualityFilter: [], sort: 'source' };
 
-const LIST_KEYS = new Set(['sources', 'catalogs', 'qualityfilter']);
+const LIST_KEYS = new Set(['sources', 'order', 'catalogs', 'qualityfilter']);
 
 export function parseConfig(segment?: string): AddonConfig {
   const config: AddonConfig = { ...DEFAULT_CONFIG, qualityFilter: [] };
@@ -52,6 +57,7 @@ export function parseConfig(segment?: string): AddonConfig {
     const value = pair.slice(i + 1).trim();
     const list = LIST_KEYS.has(key) ? value.split(',').map((x) => x.trim()).filter(Boolean) : [];
     if (key === 'sources' && list.length) config.sources = list.map((x) => x.toLowerCase());
+    else if (key === 'order' && list.length) config.order = [...new Set(list.map((x) => x.toLowerCase()))];
     else if (key === 'catalogs' && list.length) config.catalogs = list;
     else if (key === 'qualityfilter') config.qualityFilter = list.filter((x): x is QualityGroup => (QUALITY_GROUPS as readonly string[]).includes(x));
     else if (key === 'sort' && (SORTS as readonly string[]).includes(value)) config.sort = value as SortMode;
@@ -78,6 +84,7 @@ export async function resolveConfig(segment?: string): Promise<AddonConfig | nul
   const has = (k: string) => raw.split('|').some((pair) => pair.trim().toLowerCase().startsWith(`${k}=`));
   return {
     sources: has('sources') ? own.sources : base.sources,
+    order: has('order') ? own.order : base.order,
     catalogs: has('catalogs') ? own.catalogs : base.catalogs,
     qualityFilter: has('qualityfilter') ? own.qualityFilter : base.qualityFilter,
     sort: has('sort') ? own.sort : base.sort,
@@ -92,9 +99,11 @@ export function isConfigSegment(segment: string): boolean {
   return segment.includes('=');
 }
 
+/** `all.sources` is the default set (the sources not marked defaultOff). */
 export function serializeConfig(config: AddonConfig, all: { sources: string[]; catalogs: string[] }): string {
   const parts: string[] = [];
   if (config.sources && !sameSet(config.sources, all.sources)) parts.push(`sources=${config.sources.join(',')}`);
+  if (config.order?.length) parts.push(`order=${config.order.join(',')}`);
   if (config.catalogs && !sameSet(config.catalogs, all.catalogs)) parts.push(`catalogs=${config.catalogs.length ? config.catalogs.join(',') : 'none'}`);
   if (config.qualityFilter.length) parts.push(`qualityfilter=${config.qualityFilter.join(',')}`);
   if (config.sort !== 'source') parts.push(`sort=${config.sort}`);
@@ -105,6 +114,16 @@ export function serializeConfig(config: AddonConfig, all: { sources: string[]; c
 
 function sameSet(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+/**
+ * Rank of a stream's source under `order=`: its place in the list, or after every listed one
+ * (unlisted and untagged streams keep their order among themselves).
+ */
+export function sourceRank(order: string[] | undefined, sourceId?: string): number {
+  if (!order?.length) return 0;
+  const i = sourceId ? order.indexOf(sourceId.toLowerCase()) : -1;
+  return i < 0 ? order.length : i;
 }
 
 export function qualityGroup(quality?: string, title?: string): QualityGroup {
