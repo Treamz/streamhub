@@ -438,6 +438,12 @@
     var imdb = movie.imdb_id || '';
     var seasons = [];
     var episodes = [];
+    /* Long anime TMDB keeps as one season (Tokyo Revengers: S1 of 63) while Cinemeta, which the
+       sources go by, splits it (24 + 13 + 13 + 13). Then the seasons are Cinemeta's and their
+       episodes are TMDB's, cut at Cinemeta's counts: `split` holds each season's offset. */
+    var split = null;
+    var tmdbAll = null;
+    var tmdbSeasonCount = 1;
     var filmStreams = [];
     var sitesSeen = [];
     var voicesSeen = [];
@@ -716,23 +722,88 @@
         imdb = r[1].imdb_id || '';
         seasons = (r[0].seasons || []).filter(function (s) { return s.season_number > 0; });
         if (!seasons.length) return empty();
-        var known = false;
-        for (var i = 0; i < seasons.length; i++) if (seasons[i].season_number === choice.season) known = true;
-        if (!known) {
-          var w = watched();
-          choice.season = w && w.season ? w.season : seasons[0].season_number;
-        }
-        refreshFilter();
-        loadSeason(tk);
-      }, function () {
+        return cinemetaSeasons().then(function (cm) {
+          if (destroyed || tk !== token) return;
+          if (cm.length > seasons.length) {
+            tmdbSeasonCount = seasons.length;
+            var offset = 0;
+            split = {};
+            seasons = cm.map(function (c) {
+              split[c.season] = offset;
+              offset += c.count;
+              return { season_number: c.season, episode_count: c.count };
+            });
+          }
+          pickSeason(tk);
+        });
+      }).catch(function () {
         if (destroyed || tk !== token) return;
         empty(t('streamhub_error'));
+      });
+    }
+
+    /* Cinemeta's regular seasons: [{season, count}] (count = its highest episode number). */
+    function cinemetaSeasons() {
+      if (!imdb) return Promise.resolve([]);
+      return xhrJson('GET', 'https://v3-cinemeta.strem.io/meta/series/' + imdb + '.json', null, 8000).then(function (data) {
+        var max = {};
+        var videos = (data.meta && data.meta.videos) || [];
+        for (var i = 0; i < videos.length; i++) {
+          var v = videos[i];
+          if (!v.season || !v.episode) continue;
+          if (!max[v.season] || v.episode > max[v.season]) max[v.season] = v.episode;
+        }
+        var out = [];
+        for (var k in max) if (max.hasOwnProperty(k)) out.push({ season: Number(k), count: max[k] });
+        out.sort(function (a, b) { return a.season - b.season; });
+        return out;
+      }, function () { return []; });
+    }
+
+    function pickSeason(tk) {
+      var known = false;
+      for (var i = 0; i < seasons.length; i++) if (seasons[i].season_number === choice.season) known = true;
+      if (!known) {
+        var w = watched();
+        choice.season = w && w.season ? w.season : seasons[0].season_number;
+      }
+      refreshFilter();
+      loadSeason(tk);
+    }
+
+    /* Every TMDB episode of the show in order (regular seasons), for cutting at Cinemeta's counts. */
+    function loadTmdbAll(count) {
+      if (tmdbAll) return Promise.resolve(tmdbAll);
+      var jobs = [];
+      for (var n = 1; n <= count; n++) jobs.push(tmdb('tv/' + movie.id + '/season/' + n).catch(function () { return { episodes: [] }; }));
+      return Promise.all(jobs).then(function (list) {
+        tmdbAll = [];
+        for (var i = 0; i < list.length; i++) tmdbAll = tmdbAll.concat(list[i].episodes || []);
+        return tmdbAll;
       });
     }
 
     function loadSeason(tk) {
       loading(true);
       var season = choice.season || 1;
+      if (split) {
+        loadTmdbAll(tmdbSeasonCount).then(function (all) {
+          if (destroyed || tk !== token) return;
+          var count = 0;
+          for (var i = 0; i < seasons.length; i++) if (seasons[i].season_number === season) count = seasons[i].episode_count;
+          var offset = split[season] || 0;
+          episodes = [];
+          for (var e = 0; e < count; e++) {
+            var src = all[offset + e] || {};
+            episodes.push({ episode_number: e + 1, name: src.name || '', still_path: src.still_path, air_date: src.air_date, runtime: src.runtime });
+          }
+          drawEpisodes();
+        }, function () {
+          if (destroyed || tk !== token) return;
+          empty(t('streamhub_error'));
+        });
+        return;
+      }
       tmdb('tv/' + movie.id + '/season/' + season).then(function (data) {
         if (destroyed || tk !== token) return;
         episodes = data.episodes || [];
