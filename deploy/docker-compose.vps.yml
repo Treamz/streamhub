@@ -218,6 +218,9 @@ services:
     networks: [internal, addon_torrentio-network]
     logging: *logging
     restart: unless-stopped
+    # Each request runs the site's player in a happy-dom window. A few at once are fine;
+    # uncapped, one process grew to 1.8 GB and the host ran out of memory.
+    mem_limit: 512m
     labels:
       - traefik.enable=true
       - traefik.docker.network=addon_torrentio-network
