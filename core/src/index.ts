@@ -216,47 +216,75 @@ fastify.post<{ Body: QueryRequest }>('/query', {
     });
   }
 
+  // The same title is asked again and again (opening it, the next episode). The merged answer is
+  // reused for a few minutes; a provider that was slow lands in the cache for the next request.
+  const cacheKey = streamCacheKey(forward, targets.map((t) => t.endpoint));
+  const cached = streamCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < STREAM_CACHE_MS) return cached.value;
+
   // Sources declared by each target, to tag its streams with the source they came from (cached).
   const capsJob = registryFor(modules).catch(() => [] as ProviderCapabilities[]);
-  const providerResults = await Promise.all(
-    targets.map(async (target) => {
-      const endpoint = target.endpoint;
-      try {
-        const body = sourcesFor.has(endpoint) ? { ...forward, sources: sourcesFor.get(endpoint) } : forward;
-        const data = await callTarget<ProviderResponse>(target, '/query', body);
-        return { endpoint, data };
-      } catch (error) {
-        const message = (error as Error).name === 'TimeoutError' || (error as Error).name === 'AbortError'
-          ? 'Timed out after 30s'
-          : (error as Error).message;
+  const calls = targets.map((target) => {
+    const endpoint = target.endpoint;
+    const body = sourcesFor.has(endpoint) ? { ...forward, sources: sourcesFor.get(endpoint) } : forward;
+    return callTarget<ProviderResponse>(target, '/query', body).then(
+      (data) => ({ endpoint, data }),
+      (error: Error) => {
+        const message = error.name === 'TimeoutError' || error.name === 'AbortError' ? 'Timed out after 30s' : error.message;
         request.log.error({ err: error, endpoint }, 'Provider call failed');
         return { endpoint, error: message };
-      }
-    })
-  );
+      },
+    );
+  });
 
+  // Answer with whoever responded within the budget. The rest are remembered for the next request,
+  // so a slow provider (VidUp resolves in ~20s) delays the list once, not every time.
+  const answered = new Set<Promise<ProviderResult>>();
+  for (const c of calls) c.then(() => answered.add(c));
+  await Promise.race([Promise.all(calls), delay(EARLY_MS)]);
+
+  const caps = await capsJob;
+  const early = await Promise.all(calls.filter((c) => answered.has(c)));
+  const value = mergeResults(early, caps);
+  streamCache.set(cacheKey, { at: Date.now(), value });
+  if (streamCache.size > 2000) streamCache.delete(streamCache.keys().next().value!);
+
+  // Providers still working: folded in when they finish, served on the next request for this title.
+  const pending = calls.filter((c) => !answered.has(c));
+  if (pending.length) Promise.all(pending).then((late) => {
+    const entry = streamCache.get(cacheKey);
+    if (entry) streamCache.set(cacheKey, { at: entry.at, value: mergeResults([...early, ...late], caps) });
+  }).catch(() => {});
+
+  return value;
+});
+
+type ProviderResult = { endpoint: string; data?: ProviderResponse; error?: string };
+
+const STREAM_CACHE_MS = Number(process.env.STREAM_CACHE_MS ?? 10 * 60_000);
+const EARLY_MS = Number(process.env.EARLY_RESPONSE_MS ?? 8000);
+const streamCache = new Map<string, { at: number; value: ProviderResponse & { providerErrors?: Record<string, string> } }>();
+
+function streamCacheKey(body: QueryRequest, endpoints: string[]): string {
+  const sources = [...(body.sources ?? [])].sort().join(',');
+  return [body.imdb ?? body.id ?? body.query, body.type, body.season, body.episode, sources, endpoints.sort().join(',')].join('|');
+}
+
+const delay = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+function mergeResults(results: ProviderResult[], caps: ProviderCapabilities[]): ProviderResponse & { providerErrors?: Record<string, string> } {
   const items: Item[] = [];
   const streams: Stream[] = [];
   const errors: Record<string, string> = {};
-
-  const caps = await capsJob;
-  for (const result of providerResults) {
-    if ('data' in result && result.data) {
+  for (const result of results) {
+    if (result.data) {
       items.push(...(result.data.items ?? []));
-      const declared = caps.find((c) => c.endpoint === result.endpoint);
-      streams.push(...tagSources(result.data.streams ?? [], declared));
+      streams.push(...tagSources(result.data.streams ?? [], caps.find((c) => c.endpoint === result.endpoint)));
     }
-    if ('error' in result && result.error) {
-      errors[result.endpoint] = result.error;
-    }
+    if (result.error) errors[result.endpoint] = result.error;
   }
-
-  return {
-    items,
-    streams,
-    providerErrors: Object.keys(errors).length ? errors : undefined,
-  } satisfies ProviderResponse & { providerErrors?: Record<string, string> };
-});
+  return { items, streams, providerErrors: Object.keys(errors).length ? errors : undefined };
+}
 
 /**
  * `sourceId` on each stream: the provider's only source; with several, the one whose name or id
