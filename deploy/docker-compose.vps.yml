@@ -24,6 +24,7 @@ services:
       - NODE_ENV=production
     depends_on: [anime-provider, rezka-provider, kodik-provider, lampa-ua-provider, miruro-provider, sweetfox-provider, anikoto-provider, cinejoy-provider, huhu-provider, cloudstream-provider, ru-provider, vidup-provider]
     networks: [internal]
+    mem_limit: 256m
     logging: *logging
     restart: unless-stopped
 
@@ -34,6 +35,7 @@ services:
       - PORT=5400
       - NODE_ENV=production
     networks: [internal]
+    mem_limit: 256m
     logging: *logging
     restart: unless-stopped
 
@@ -47,6 +49,7 @@ services:
       - REZKA_PUBLIC_URL=https://${STREMIO_HOST}/rezka
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -68,6 +71,7 @@ services:
       - MIRURO_PUBLIC_URL=https://${STREMIO_HOST}/miruro
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -92,6 +96,7 @@ services:
       - TMDB_API_KEY=${TMDB_API_KEY:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -115,6 +120,7 @@ services:
       - ANIKOTO_SECRET=${ANIKOTO_SECRET:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 256m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -139,6 +145,7 @@ services:
       - TMDB_API_KEY=${TMDB_API_KEY:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -164,6 +171,7 @@ services:
       - TMDB_API_KEY=${TMDB_API_KEY:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -242,6 +250,7 @@ services:
       - KODIK_TOKEN=${KODIK_TOKEN:-}
       - NODE_ENV=production
     networks: [internal, addon_torrentio-network]
+    mem_limit: 384m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -262,6 +271,7 @@ services:
       - KODIK_API_URL=${KODIK_API_URL:-https://kodik-api.com}
       - NODE_ENV=production
     networks: [internal]
+    mem_limit: 256m
     logging: *logging
     restart: unless-stopped
 
@@ -275,6 +285,7 @@ services:
       - LAMPA_UA_SOURCES=${LAMPA_UA_SOURCES:-}
       - NODE_ENV=production
     networks: [internal]
+    mem_limit: 512m
     logging: *logging
     restart: unless-stopped
 
@@ -293,6 +304,7 @@ services:
       - streamhub-configs:/data/configs
     depends_on: [core]
     networks: [internal, addon_torrentio-network]
+    mem_limit: 256m
     logging: *logging
     restart: unless-stopped
     labels:
@@ -311,6 +323,7 @@ services:
       - NODE_ENV=production
     depends_on: [core]
     networks: [internal, addon_torrentio-network]
+    mem_limit: 256m
     logging: *logging
     restart: unless-stopped
     labels:

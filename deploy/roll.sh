@@ -11,10 +11,12 @@ set -eu
 SVC="$1"
 COMPOSE="docker compose -f deploy/docker-compose.vps.yml --env-file .env"
 PROJECT=$($COMPOSE config --format json | python3 -c 'import sys,json; print(json.load(sys.stdin)["name"])')
+# `config --format json` gives labels as a dict, not a list, so the value is the dict's.
 PORT=$($COMPOSE config --format json | python3 -c '
 import sys, json
 svc = json.load(sys.stdin)["services"][sys.argv[1]]
-ports = [l.split("=")[-1] for l in svc.get("labels", []) if "loadbalancer.server.port=" in l]
+labels = svc.get("labels", {})
+ports = [v for k, v in labels.items() if k.endswith("loadbalancer.server.port")]
 print(ports[0] if ports else "")
 ' "$SVC")
 [ -n "$PORT" ] || { echo "roll: $SVC publishes no port, falling back"; $COMPOSE up -d --no-deps "$SVC"; exit 0; }
@@ -25,9 +27,11 @@ SLOT=blue
 NEXT=blue; [ "$SLOT" = blue ] && NEXT=green
 
 echo "roll: $SVC $SLOT -> $NEXT (port $PORT)"
-# --no-cache: git archive gives every file a fresh mtime, but a layer cached by content can
-# still serve a stale build of a copied file.
-$COMPOSE build --no-cache "$SVC" >/dev/null
+# The shipped tree is unpacked from git archive, so every file has a fresh mtime and Docker
+# would rebuild from the first COPY. Restoring the committed timestamps keeps unchanged
+# layers cached, so only a service whose files really changed is rebuilt.
+git restore-mtime --quiet 2>/dev/null || true
+$COMPOSE build "$SVC" >/dev/null
 $COMPOSE up -d --no-deps --scale "$SVC"=2 --no-recreate "$SVC" >/dev/null
 
 # The container compose just added is the one not running a moment ago.
