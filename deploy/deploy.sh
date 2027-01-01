@@ -81,4 +81,7 @@ else
   echo "Rebuilding everything"
   ssh -o BatchMode=yes "$STREAMHUB_VPS" "cd $DIR && git restore-mtime --quiet 2>/dev/null || true && $COMPOSE build && $COMPOSE up -d --remove-orphans && $COMPOSE ps"
 fi
+# The build cache is what filled the disk (old npm-install layers). Cap it; do not
+# prune images a container is using, or the base images the next build needs.
+ssh -o BatchMode=yes "$STREAMHUB_VPS" "sh /usr/local/sbin/docker-prune" || true
 echo "Deployed $(git rev-parse --short HEAD) to $DIR"
