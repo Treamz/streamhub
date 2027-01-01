@@ -45,6 +45,7 @@ services:
       - PORT=4100
       # hdrezka.me still serves film pages; rezka-ua.tv, rezka.ag and hdrezka.website put them behind Anubis.
       - REZKA_BASE_URL=${REZKA_BASE_URL:-https://hdrezka.me}
+      - REZKA_PROXY=${REZKA_PROXY:-}
       # CDN links only open from this VPS's IP, so players get them through /rezka/hls on the Stremio host.
       - REZKA_PUBLIC_URL=https://${STREMIO_HOST}/rezka
       - NODE_ENV=production
